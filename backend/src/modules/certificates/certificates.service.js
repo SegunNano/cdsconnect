@@ -5,6 +5,7 @@ import {
     generateMembershipCertificate
 } from '../../utils/certificate-pdf.js'
 import { generateCollationPdf } from '../../utils/collation.pdf.js'
+import { getCollateData } from './certificates.controller.js'
 
 
 
