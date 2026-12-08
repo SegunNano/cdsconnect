@@ -1,257 +1,282 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Award, CheckCircle2, FileText, Calendar, Wallet } from 'lucide-react'
-import api from '../../services/api'
-import { UserTopBar } from './UserTopBar'
-import { MemberChips } from './MemberChips'
+import { useState } from 'react'
+import { Plus, ChevronDown, ChevronUp, Lock } from 'lucide-react'
+import { createStream } from '../../services/dev.service'
 
-export default function ServiceCompletedView({ member, certStatus }) {
-    const navigate = useNavigate()
-    const [unreadCount, setUnreadCount] = useState(0)
-    const [showNotifications, setShowNotifications] = useState(false)
+export default function StreamsTab({ streams, inputStyle, sectionHead, card, onCreated, onUnlockCertificates, certCost, setCertCost }) {
+    const [showForm, setShowForm] = useState(false)
+    const [expandedStreamId, setExpandedStreamId] = useState(null)
+    const [form, setForm] = useState({
+        year: new Date().getFullYear(),
+        batch: 'A',
+        stream: 1,
+        callup_date: '',
+        service_end: ''
+    })
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState('')
 
-    useEffect(() => {
-        api.get('/notifications/unread')
-            .then((res) => {
-                setUnreadCount(res?.data?.count ?? res?.count ?? 0)
-            })
-            .catch(() => {})
-    }, [])
+    const handleSubmit = async (e) => {
+        e.preventDefault()
+        setLoading(true)
+        setError('')
+        try {
+            const result = await createStream(form)
+            onCreated(result.data)
+            setForm({ year: new Date().getFullYear(), batch: 'A', stream: 1, callup_date: '', service_end: '' })
+            setShowForm(false)
+        } catch (err) {
+            setError(err.response?.data?.message || 'Failed to create stream')
+        } finally {
+            setLoading(false)
+        }
+    }
 
-    const initials = `${member.first_name?.[0] || ''}${member.last_name?.[0] || ''}`.toUpperCase()
-    const streamLabel = member.stream_year
-        ? `${member.stream_year} Batch ${member.stream_batch}${member.stream_number ? ` Stream ${member.stream_number}` : ''}`
-        : 'NYSC Service Year'
+    const toggleExpand = (id, isDistributed) => {
+        if (isDistributed) return
+        setExpandedStreamId(prev => prev === id ? null : id)
+    }
 
-    const tokenCount = Number(member.token_balance ?? member.tokens ?? 0)
-    const showWallet = tokenCount > 1
+    const labelStyle = {
+        display: 'block',
+        fontSize: '0.68rem',
+        fontWeight: 600,
+        color: '#4a5e52',
+        textTransform: 'uppercase',
+        letterSpacing: '0.5px',
+        marginBottom: '6px'
+    }
 
     return (
-        <div style={{
-            minHeight: '100vh',
-            background: '#f2f4f7',
-            fontFamily: "'Plus Jakarta Sans', sans-serif",
-            maxWidth: '390px',
-            margin: '0 auto',
-            position: 'relative',
-            paddingBottom: '90px'
-        }}>
-            <UserTopBar
-                firstName={member.first_name}
-                initials={initials}
-                unreadCount={unreadCount}
-                showNotifications={showNotifications}
-                setShowNotifications={setShowNotifications}
-                setUnreadCount={setUnreadCount}
-            />
+        <>
+            <button
+                onClick={() => setShowForm(!showForm)}
+                style={{
+                    width: '100%',
+                    background: '#008751',
+                    border: 'none',
+                    borderRadius: '14px',
+                    padding: '14px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    fontSize: '0.88rem',
+                    fontWeight: 700,
+                    color: 'white',
+                    fontFamily: "'Plus Jakarta Sans', sans-serif",
+                    marginBottom: '14px'
+                }}
+            >
+                <Plus size={16} color="white" />
+                {showForm ? 'Cancel' : 'Add Stream'}
+            </button>
 
-            <MemberChips
-                stateCode={member.state_code}
-                breakoutSession={member.breakout_session}
-            />
-
-            <div style={{ padding: '16px 20px 0' }}>
-                {/* COMPLETION HERO CARD */}
-                <div style={{
-                    background: '#ffffff',
-                    borderRadius: '18px',
-                    padding: '28px 20px',
-                    boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
-                    textAlign: 'center',
-                    marginBottom: '14px',
-                    border: '1.5px solid #cde8dc'
-                }}>
-                    <div style={{
-                        width: '72px',
-                        height: '72px',
-                        borderRadius: '22px',
-                        background: '#e6f4ee',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        margin: '0 auto 18px'
-                    }}>
-                        <Award size={36} color="#008751" />
-                    </div>
-
-                    <div style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        background: '#e6f4ee',
-                        color: '#008751',
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        padding: '4px 10px',
-                        borderRadius: '999px',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.5px',
-                        marginBottom: '12px'
-                    }}>
-                        <CheckCircle2 size={12} />
-                        Service Year Completed
-                    </div>
-
-                    <h2 style={{
-                        fontSize: '1.18rem',
-                        fontWeight: 800,
-                        color: '#0d1b12',
-                        margin: '0 0 8px'
-                    }}>
-                        Congratulations, {member.first_name}!
-                    </h2>
-
-                    <p style={{
-                        fontSize: '0.8rem',
-                        color: '#4a5e52',
-                        lineHeight: 1.6,
-                        margin: '0 0 18px'
-                    }}>
-                        You have completed your CDS service year for <strong>{streamLabel}</strong>. Certificates for your stream have been distributed.
-                    </p>
-
-                    {certStatus?.collected_at && (
+            {showForm && (
+                <div style={{ ...card, marginBottom: '14px' }}>
+                    {error && (
                         <div style={{
-                            background: '#f8fdf9',
-                            border: '1px solid #cde8dc',
-                            borderRadius: '10px',
-                            padding: '10px 12px',
-                            fontSize: '0.74rem',
-                            color: '#008751',
-                            fontWeight: 600
+                            background: '#fff0f0', color: '#e53e3e', fontSize: '0.8rem',
+                            padding: '10px 14px', borderRadius: '10px', marginBottom: '12px'
                         }}>
-                            Certificate collected on {new Date(certStatus.collected_at).toLocaleDateString('en-GB', {
-                                day: 'numeric',
-                                month: 'short',
-                                year: 'numeric'
-                            })}
+                            {error}
                         </div>
                     )}
-                </div>
+                    <form onSubmit={handleSubmit}>
+                        {/* YEAR + BATCH + STREAM */}
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '10px' }}>
+                            <div>
+                                <label style={labelStyle}>Year</label>
+                                <input
+                                    type="number"
+                                    value={form.year}
+                                    onChange={e => setForm({ ...form, year: parseInt(e.target.value) })}
+                                    style={inputStyle}
+                                />
+                            </div>
+                            <div>
+                                <label style={labelStyle}>Batch</label>
+                                <select
+                                    value={form.batch}
+                                    onChange={e => setForm({ ...form, batch: e.target.value })}
+                                    style={{ ...inputStyle, appearance: 'none', height: '44px' }}
+                                >
+                                    {['A', 'B', 'C'].map(b => <option key={b} value={b}>{b}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label style={labelStyle}>Stream</label>
+                                <select
+                                    value={form.stream}
+                                    onChange={e => setForm({ ...form, stream: parseInt(e.target.value) })}
+                                    style={{ ...inputStyle, appearance: 'none', height: '44px' }}
+                                >
+                                    {[1, 2].map(s => <option key={s} value={s}>{s}</option>)}
+                                </select>
+                            </div>
+                        </div>
 
-                {/* QUICK LINKS FOR COMPLETED MEMBERS */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                    <button
-                        onClick={() => navigate('/clearance')}
-                        style={{
-                            background: '#ffffff',
-                            border: 'none',
-                            borderRadius: '14px',
-                            padding: '16px 14px',
-                            boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            fontFamily: "'Plus Jakarta Sans', sans-serif"
-                        }}
-                    >
-                        <div style={{
-                            width: '34px',
-                            height: '34px',
-                            borderRadius: '10px',
-                            background: '#e6f4ee',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            marginBottom: '10px'
-                        }}>
-                            <FileText size={16} color="#008751" />
-                        </div>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0d1b12', marginBottom: '2px' }}>
-                            Clearance
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: '#8fa396' }}>
-                            View clearance slips
-                        </div>
-                    </button>
+                        <label style={labelStyle}>Call-up Date</label>
+                        <input
+                            type="date"
+                            value={form.callup_date}
+                            onChange={e => setForm({ ...form, callup_date: e.target.value })}
+                            required
+                            style={inputStyle}
+                        />
 
-                    <button
-                        onClick={() => navigate('/record')}
-                        style={{
-                            background: '#ffffff',
-                            border: 'none',
-                            borderRadius: '14px',
-                            padding: '16px 14px',
-                            boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            fontFamily: "'Plus Jakarta Sans', sans-serif"
-                        }}
-                    >
-                        <div style={{
-                            width: '34px',
-                            height: '34px',
-                            borderRadius: '10px',
-                            background: '#eef2ff',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            marginBottom: '10px'
-                        }}>
-                            <Calendar size={16} color="#4f46e5" />
-                        </div>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0d1b12', marginBottom: '2px' }}>
-                            Attendance
-                        </div>
-                        <div style={{ fontSize: '0.68rem', color: '#8fa396' }}>
-                            View full history
-                        </div>
-                    </button>
+                        <label style={labelStyle}>Service End Date</label>
+                        <input
+                            type="date"
+                            value={form.service_end}
+                            onChange={e => setForm({ ...form, service_end: e.target.value })}
+                            required
+                            style={inputStyle}
+                        />
 
-                    {showWallet && (
                         <button
-                            onClick={() => navigate('/wallet')}
+                            type="submit"
+                            disabled={loading}
                             style={{
-                                gridColumn: '1 / -1',
-                                background: '#ffffff',
-                                border: '1.5px solid #cde8dc',
-                                borderRadius: '14px',
-                                padding: '14px 16px',
-                                boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: '12px',
-                                textAlign: 'left',
+                                width: '100%',
+                                background: loading ? '#c2e0cf' : '#008751',
+                                border: 'none', borderRadius: '12px', padding: '13px',
+                                cursor: loading ? 'not-allowed' : 'pointer', fontSize: '0.88rem',
+                                fontWeight: 700, color: 'white',
                                 fontFamily: "'Plus Jakarta Sans', sans-serif"
                             }}
                         >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                <div style={{
-                                    width: '36px',
-                                    height: '36px',
-                                    borderRadius: '10px',
-                                    background: '#e6f4ee',
+                            {loading ? 'Creating...' : 'Add Stream'}
+                        </button>
+                    </form>
+                </div>
+            )}
+
+            <div style={sectionHead}>All Streams</div>
+            {streams.length === 0 && (
+                <div style={{ ...card, textAlign: 'center', color: '#8fa396', fontSize: '0.82rem' }}>
+                    No streams yet
+                </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {streams.map(stream => {
+                    const isDistributed = stream.certificates_distributed === true
+                    const isExpanded = !isDistributed && expandedStreamId === stream.id
+
+                    return (
+                        <div
+                            key={stream.id}
+                            style={{
+                                ...card,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                marginBottom: 0,
+                                background: isDistributed ? '#f3f5f4' : (card?.background || '#ffffff'),
+                                opacity: isDistributed ? 0.65 : 1,
+                                cursor: isDistributed ? 'not-allowed' : 'default'
+                            }}
+                        >
+                            {/* Main Row / Header */}
+                            <div
+                                onClick={() => toggleExpand(stream.id, isDistributed)}
+                                style={{
                                     display: 'flex',
                                     alignItems: 'center',
-                                    justifyContent: 'center',
-                                    flexShrink: 0
-                                }}>
-                                    <Wallet size={17} color="#008751" />
-                                </div>
-                                <div>
-                                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0d1b12', marginBottom: '2px' }}>
-                                        Wallet
+                                    justifyContent: 'space-between',
+                                    gap: '10px',
+                                    cursor: isDistributed ? 'not-allowed' : 'pointer'
+                                }}
+                            >
+                                <div style={{ flex: 1 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                        <div style={{
+                                            fontSize: '0.88rem',
+                                            fontWeight: 700,
+                                            color: isDistributed ? '#6b7c72' : '#0d1b12'
+                                        }}>
+                                            {stream.year} Batch {stream.batch} Stream {stream.stream}
+                                        </div>
+                                        {isDistributed && (
+                                            <span style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '4px',
+                                                background: '#e5e9e7',
+                                                color: '#5c6e64',
+                                                fontSize: '0.62rem',
+                                                fontWeight: 700,
+                                                padding: '2px 7px',
+                                                borderRadius: '6px',
+                                                textTransform: 'uppercase',
+                                                letterSpacing: '0.4px'
+                                            }}>
+                                                <Lock size={10} />
+                                                Certificates Distributed
+                                            </span>
+                                        )}
                                     </div>
-                                    <div style={{ fontSize: '0.7rem', color: '#8fa396' }}>
-                                        {tokenCount} tokens · ≈ ₦{(tokenCount * 500).toLocaleString()}
+                                    <div style={{ fontSize: '0.72rem', color: '#8fa396', marginTop: '2px' }}>
+                                        {stream.callup_date} → {stream.service_end}
                                     </div>
                                 </div>
+
+                                {!isDistributed && (
+                                    isExpanded
+                                        ? <ChevronUp size={16} color="#8fa396" />
+                                        : <ChevronDown size={16} color="#8fa396" />
+                                )}
                             </div>
-                            <span style={{
-                                background: '#e6f4ee',
-                                color: '#008751',
-                                fontSize: '0.7rem',
-                                fontWeight: 700,
-                                padding: '4px 10px',
-                                borderRadius: '999px'
-                            }}>
-                                {tokenCount}
-                            </span>
-                        </button>
-                    )}
-                </div>
+
+                            {/* Expanded Content — Certificate Controls */}
+                            {isExpanded && (
+                                <div style={{ marginTop: '10px', borderTop: '1px solid #f2f4f7', paddingTop: '10px' }}>
+                                    <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#4a5e52', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px' }}>
+                                        Certificates
+                                    </div>
+                                    {stream.certificate_unlocked ? (
+                                        <div style={{
+                                            background: '#e6f4ee', borderRadius: '10px',
+                                            padding: '10px 12px', fontSize: '0.78rem',
+                                            color: '#008751', fontWeight: 500
+                                        }}>
+                                            Unlocked · {stream.certificate_cost_tokens} tokens
+                                        </div>
+                                    ) : (
+                                        <div style={{ display: 'flex', gap: '8px' }}>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                placeholder="Cost in tokens"
+                                                value={certCost[stream.id] || ''}
+                                                onChange={e => setCertCost(prev => ({ ...prev, [stream.id]: e.target.value }))}
+                                                style={{
+                                                    flex: 1, background: '#f2f4f7', border: 'none',
+                                                    borderRadius: '10px', padding: '10px 12px',
+                                                    fontSize: '0.82rem', outline: 'none',
+                                                    fontFamily: "'Plus Jakarta Sans', sans-serif"
+                                                }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => onUnlockCertificates(stream.id, certCost[stream.id])}
+                                                style={{
+                                                    background: '#008751', border: 'none',
+                                                    borderRadius: '10px', padding: '10px 14px',
+                                                    cursor: 'pointer', fontSize: '0.78rem',
+                                                    fontWeight: 600, color: 'white',
+                                                    fontFamily: "'Plus Jakarta Sans', sans-serif"
+                                                }}
+                                            >
+                                                Unlock
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )
+                })}
             </div>
-        </div>
+        </>
     )
 }

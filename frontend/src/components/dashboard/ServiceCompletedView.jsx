@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Award, CheckCircle2, FileText, Calendar } from 'lucide-react'
+import { Award, CheckCircle2, FileText, Calendar, Wallet } from 'lucide-react'
 import api from '../../services/api'
 import { UserTopBar } from './UserTopBar'
 import { MemberChips } from './MemberChips'
@@ -22,6 +22,9 @@ export default function ServiceCompletedView({ member, certStatus }) {
     const streamLabel = member.stream_year
         ? `${member.stream_year} Batch ${member.stream_batch}${member.stream_number ? ` Stream ${member.stream_number}` : ''}`
         : 'NYSC Service Year'
+
+    const tokenCount = Number(member.token_balance ?? member.tokens ?? 0)
+    const showWallet = tokenCount > 1
 
     return (
         <div style={{
@@ -126,7 +129,7 @@ export default function ServiceCompletedView({ member, certStatus }) {
                     )}
                 </div>
 
-                {/* QUICK LINKS FOR ALUMNI / COMPLETED MEMBERS */}
+                {/* QUICK LINKS FOR COMPLETED MEMBERS */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                     <button
                         onClick={() => navigate('/clearance')}
@@ -193,6 +196,60 @@ export default function ServiceCompletedView({ member, certStatus }) {
                             View full history
                         </div>
                     </button>
+
+                    {showWallet && (
+                        <button
+                            onClick={() => navigate('/wallet')}
+                            style={{
+                                gridColumn: '1 / -1',
+                                background: '#ffffff',
+                                border: '1.5px solid #cde8dc',
+                                borderRadius: '14px',
+                                padding: '14px 16px',
+                                boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '12px',
+                                textAlign: 'left',
+                                fontFamily: "'Plus Jakarta Sans', sans-serif"
+                            }}
+                        >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                <div style={{
+                                    width: '36px',
+                                    height: '36px',
+                                    borderRadius: '10px',
+                                    background: '#e6f4ee',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    flexShrink: 0
+                                }}>
+                                    <Wallet size={17} color="#008751" />
+                                </div>
+                                <div>
+                                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0d1b12', marginBottom: '2px' }}>
+                                        Wallet
+                                    </div>
+                                    <div style={{ fontSize: '0.7rem', color: '#8fa396' }}>
+                                        {tokenCount} tokens · ≈ ₦{(tokenCount * 500).toLocaleString()}
+                                    </div>
+                                </div>
+                            </div>
+                            <span style={{
+                                background: '#e6f4ee',
+                                color: '#008751',
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                padding: '4px 10px',
+                                borderRadius: '999px'
+                            }}>
+                                {tokenCount}
+                            </span>
+                        </button>
+                    )}
                 </div>
             </div>
         </div>
