@@ -20,6 +20,14 @@ export const getActiveStreams = async () => {
     return result.rows
 }
 
+export const getStreamById = async (id) => {
+    const result = await pool.query(
+        `SELECT * FROM streams WHERE id = $1 LIMIT 1`,
+        [id]
+    )
+    return result.rows[0] || null
+}
+
 export const createStream = async (data) => {
     const { year, batch, stream, callup_date, service_end } = data
 

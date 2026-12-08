@@ -2,7 +2,8 @@ import {
     getAllStreams,
     getActiveStreams,
     createStream,
-    toggleStreamActive
+    toggleStreamActive,
+    getStreamById
 } from './streams.service.js'
 import pool from '../../config/db.js'
 import { enqueueBulk } from '../../utils/mailer.js'
@@ -71,6 +72,24 @@ export const getActive = async (req, res, next) => {
     try {
         const streams = await getActiveStreams()
         res.status(200).json({ success: true, data: streams })
+    } catch (err) {
+        next(err)
+    }
+}
+
+export const getById = async (req, res, next) => {
+    try {
+        const streamId = Number(req.params.id)
+        if (!Number.isInteger(streamId) || streamId <= 0) {
+            return res.status(400).json({ message: 'Invalid stream ID' })
+        }
+
+        const stream = await getStreamById(streamId)
+        if (!stream) {
+            return res.status(404).json({ message: 'Stream not found' })
+        }
+
+        return res.json({ data: stream })
     } catch (err) {
         next(err)
     }
