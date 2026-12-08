@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Plus, ToggleLeft, ToggleRight, ChevronDown, ChevronUp, Lock } from 'lucide-react'
+import { Plus, ChevronDown, ChevronUp, Lock } from 'lucide-react'
 import { createStream } from '../../services/dev.service'
 
-export default function StreamsTab({ streams, inputStyle, sectionHead, card, onCreated, onToggle, onUnlockCertificates, certCost, setCertCost }) {
+export default function StreamsTab({ streams, inputStyle, sectionHead, card, onCreated, onUnlockCertificates, certCost, setCertCost }) {
     const [showForm, setShowForm] = useState(false)
     const [expandedStreamId, setExpandedStreamId] = useState(null)
     const [form, setForm] = useState({
@@ -177,11 +177,17 @@ export default function StreamsTab({ streams, inputStyle, sectionHead, card, onC
                             }}
                         >
                             {/* Main Row / Header */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                                <div
-                                    onClick={() => toggleExpand(stream.id, isDistributed)}
-                                    style={{ flex: 1, cursor: isDistributed ? 'not-allowed' : 'pointer' }}
-                                >
+                            <div
+                                onClick={() => toggleExpand(stream.id, isDistributed)}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '10px',
+                                    cursor: isDistributed ? 'not-allowed' : 'pointer'
+                                }}
+                            >
+                                <div style={{ flex: 1 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                         <div style={{
                                             fontSize: '0.88rem',
@@ -190,7 +196,7 @@ export default function StreamsTab({ streams, inputStyle, sectionHead, card, onC
                                         }}>
                                             {stream.year} Batch {stream.batch} Stream {stream.stream}
                                         </div>
-                                        {isDistributed ? (
+                                        {isDistributed && (
                                             <span style={{
                                                 display: 'inline-flex',
                                                 alignItems: 'center',
@@ -207,32 +213,18 @@ export default function StreamsTab({ streams, inputStyle, sectionHead, card, onC
                                                 <Lock size={10} />
                                                 Certificates Distributed
                                             </span>
-                                        ) : (
-                                            isExpanded
-                                                ? <ChevronUp size={16} color="#8fa396" />
-                                                : <ChevronDown size={16} color="#8fa396" />
                                         )}
                                     </div>
                                     <div style={{ fontSize: '0.72rem', color: '#8fa396', marginTop: '2px' }}>
                                         {stream.callup_date} → {stream.service_end}
                                     </div>
                                 </div>
-                                <button
-                                    type="button"
-                                    disabled={isDistributed}
-                                    onClick={() => !isDistributed && onToggle(stream.id)}
-                                    style={{
-                                        background: 'none',
-                                        border: 'none',
-                                        cursor: isDistributed ? 'not-allowed' : 'pointer',
-                                        padding: 0
-                                    }}
-                                >
-                                    {stream.is_active
-                                        ? <ToggleRight size={28} color={isDistributed ? '#9aa8a0' : '#008751'} />
-                                        : <ToggleLeft size={28} color="#9aa8a0" />
-                                    }
-                                </button>
+
+                                {!isDistributed && (
+                                    isExpanded
+                                        ? <ChevronUp size={16} color="#8fa396" />
+                                        : <ChevronDown size={16} color="#8fa396" />
+                                )}
                             </div>
 
                             {/* Expanded Content — Certificate Controls */}

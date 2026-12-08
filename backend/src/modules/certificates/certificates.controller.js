@@ -55,22 +55,29 @@ export const paidMembersList = async (req, res, next) => {
     } catch (err) { next(err) }
 }
 
-// GET /api/certificates/collate-status
 
 export const getCollateStatus = async () => {
     const result = await pool.query(
         `SELECT 
             COUNT(cp.id) AS paid_count,
-            COUNT(CASE WHEN s.certificate_unlocked = true THEN 1 END) AS active_streams
+            COUNT(DISTINCT s.id) FILTER (
+                WHERE s.certificate_unlocked = true
+                  AND COALESCE(s.certificates_distributed, false) = false
+            ) AS active_streams
         FROM streams s
-        LEFT JOIN certificate_payments cp ON cp.stream_id = s.id`
+        LEFT JOIN certificate_payments cp
+            ON cp.stream_id = s.id
+           AND s.certificate_unlocked = true
+           AND COALESCE(s.certificates_distributed, false) = false`
     )
 
     const { paid_count, active_streams } = result.rows[0]
+    const activeCount = parseInt(active_streams, 10) || 0
+    const paidCount = parseInt(paid_count, 10) || 0
 
     return {
-        show_tab: parseInt(active_streams) > 0 || parseInt(paid_count) > 0,
-        paid_count: parseInt(paid_count)
+        show_tab: activeCount > 0,
+        paid_count: paidCount
     }
 }
 
