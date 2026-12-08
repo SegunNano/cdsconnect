@@ -8,42 +8,40 @@ import ServiceCompletedView from '../../components/dashboard/ServiceCompletedVie
 export default function Dashboard() {
     const { member } = useAuth()
     const [stream, setStream] = useState(null)
-    const [checkingStream, setCheckingStream] = useState(true)
+    const [loadingStream, setLoadingStream] = useState(true)
 
     const streamId = member?.stream
 
-    const isCertDistributed = Boolean(
-        stream?.certificates_distributed
-    )
-
     useEffect(() => {
         if (!member || member.member_type === 'staff') {
-            setCheckingStream(false)
+            setLoadingStream(false)
             return
         }
 
         if (!streamId) {
             setStream(null)
-            setCheckingStream(false)
+            setLoadingStream(false)
             return
         }
 
         let active = true
-        setCheckingStream(true)
+        setLoadingStream(true)
 
         getStreamById(streamId)
-            .then((data) => {
-                if (active) setStream(data)
+            .then((streamData) => {
+                if (active) setStream(streamData)
             })
             .catch((err) => {
-                console.error('Failed to fetch member stream:', err)
+                console.error('Failed to fetch stream by ID:', err)
                 if (active) setStream(null)
             })
             .finally(() => {
-                if (active) setCheckingStream(false)
+                if (active) setLoadingStream(false)
             })
 
-        return () => { active = false }
+        return () => {
+            active = false
+        }
     }, [member, streamId])
 
     if (!member) return null
@@ -53,8 +51,8 @@ export default function Dashboard() {
         return <Navigate to="/coordinator" replace />
     }
 
-    // Wait for stream check so active dashboard doesn't flash before completion view
-    if (checkingStream) {
+    // Wait for GET /streams/:id before deciding which view to render
+    if (loadingStream) {
         return (
             <div style={{
                 minHeight: '100vh',
@@ -73,8 +71,12 @@ export default function Dashboard() {
         )
     }
 
-    // 2. Stream certificate distributed -> Service Year Completed view
-    if (isCertDistributed) {
+    const certificatesDistributed = Boolean(
+        stream?.certificates_distributed ?? stream?.certificate_distributed
+    )
+
+    // 2. Stream certificates distributed -> Service Year Completed view
+    if (certificatesDistributed) {
         return <ServiceCompletedView member={member} stream={stream} />
     }
 
