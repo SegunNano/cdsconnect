@@ -5,7 +5,7 @@ import api from '../../services/api'
 import { UserTopBar } from './UserTopBar'
 import { MemberChips } from './MemberChips'
 
-export default function ServiceCompletedView({ member, certStatus }) {
+export default function ServiceCompletedView({ member, stream }) {
     const navigate = useNavigate()
     const [unreadCount, setUnreadCount] = useState(0)
     const [showNotifications, setShowNotifications] = useState(false)
@@ -19,12 +19,14 @@ export default function ServiceCompletedView({ member, certStatus }) {
     }, [])
 
     const initials = `${member.first_name?.[0] || ''}${member.last_name?.[0] || ''}`.toUpperCase()
-    const streamLabel = member.stream_year
-        ? `${member.stream_year} Batch ${member.stream_batch}${member.stream_number ? ` Stream ${member.stream_number}` : ''}`
-        : 'NYSC Service Year'
+    const tokenBalance = Number(member.token_balance ?? 0)
+    const hasTokens = tokenBalance > 0
 
-    const tokenCount = Number(member.token_balance ?? member.tokens ?? 0)
-    const showWallet = tokenCount > 1
+    const streamLabel = stream?.name
+        || (stream?.year ? `${stream.year} Batch ${stream.batch}${stream.stream ? ` Stream ${stream.stream}` : ''}` : null)
+        || (member.stream_year
+            ? `${member.stream_year} Batch ${member.stream_batch}${member.stream_number ? ` Stream ${member.stream_number}` : ''}`
+            : 'NYSC Service Year')
 
     return (
         <div style={{
@@ -110,7 +112,7 @@ export default function ServiceCompletedView({ member, certStatus }) {
                         You have completed your CDS service year for <strong>{streamLabel}</strong>. Certificates for your stream have been distributed.
                     </p>
 
-                    {certStatus?.collected_at && (
+                    {stream?.certificates_distributed_at && (
                         <div style={{
                             background: '#f8fdf9',
                             border: '1px solid #cde8dc',
@@ -120,7 +122,7 @@ export default function ServiceCompletedView({ member, certStatus }) {
                             color: '#008751',
                             fontWeight: 600
                         }}>
-                            Certificate collected on {new Date(certStatus.collected_at).toLocaleDateString('en-GB', {
+                            Certificates distributed on {new Date(stream.certificates_distributed_at).toLocaleDateString('en-GB', {
                                 day: 'numeric',
                                 month: 'short',
                                 year: 'numeric'
@@ -197,9 +199,9 @@ export default function ServiceCompletedView({ member, certStatus }) {
                         </div>
                     </button>
 
-                    {showWallet && (
+                    {hasTokens && (
                         <button
-                            onClick={() => navigate('/wallet')}
+                            onClick={() => navigate('/token')}
                             style={{
                                 gridColumn: '1 / -1',
                                 background: '#ffffff',
@@ -211,7 +213,6 @@ export default function ServiceCompletedView({ member, certStatus }) {
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
-                                gap: '12px',
                                 textAlign: 'left',
                                 fontFamily: "'Plus Jakarta Sans', sans-serif"
                             }}
@@ -233,20 +234,17 @@ export default function ServiceCompletedView({ member, certStatus }) {
                                     <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0d1b12', marginBottom: '2px' }}>
                                         Wallet
                                     </div>
-                                    <div style={{ fontSize: '0.7rem', color: '#8fa396' }}>
-                                        {tokenCount} tokens · ≈ ₦{(tokenCount * 500).toLocaleString()}
+                                    <div style={{ fontSize: '0.68rem', color: '#8fa396' }}>
+                                        {tokenBalance} {tokenBalance === 1 ? 'token' : 'tokens'} · ≈ ₦{(tokenBalance * 500).toLocaleString()}
                                     </div>
                                 </div>
                             </div>
                             <span style={{
-                                background: '#e6f4ee',
-                                color: '#008751',
-                                fontSize: '0.7rem',
+                                fontSize: '0.72rem',
                                 fontWeight: 700,
-                                padding: '4px 10px',
-                                borderRadius: '999px'
+                                color: '#008751'
                             }}>
-                                {tokenCount}
+                                Open →
                             </span>
                         </button>
                     )}
