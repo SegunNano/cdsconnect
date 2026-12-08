@@ -11,7 +11,7 @@ export default function Dashboard() {
     const [loadingStream, setLoadingStream] = useState(true)
 
     const streamId = member?.stream_id
-    console.log(streamId)
+    console.log({member, streamId})
 
     useEffect(() => {
         if (!member || member.member_type === 'staff') {
