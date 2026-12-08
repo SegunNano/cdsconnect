@@ -10,7 +10,7 @@ export default function Dashboard() {
     const [stream, setStream] = useState(null)
     const [loadingStream, setLoadingStream] = useState(true)
 
-    const streamId = member?.stream
+    const streamId = member?.stream_id
     console.log(streamId)
 
     useEffect(() => {
