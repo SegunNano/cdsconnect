@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
 import { MapContainer, TileLayer, Marker, Circle, useMap } from 'react-leaflet'
 import { MapPin, Lock } from 'lucide-react'
-import { venuePin, userPin, getDistanceInMeters } from "../leafletIcons"
-import { getStableLocation } from "../../../utils/location"
+import { venuePin, userPin } from "../leafletIcons"
+import { getDistanceInMeters, getStableLocation } from "../../../utils/location"
 import api from "../../../services/api"
 
 // Helper component to dynamically adjust map bounds
@@ -41,7 +41,7 @@ const VenueMap = ({
     const [liveLocation, setLiveLocation] = useState(userLocation || null)
     const [locating, setLocating] = useState(false)
 
-    // Keep liveLocation in sync if parent passes a newer userLocation
+    // Sync if parent passes a newer userLocation
     useEffect(() => {
         if (userLocation?.lat && userLocation?.lng) {
             setLiveLocation(userLocation)
@@ -82,9 +82,10 @@ const VenueMap = ({
 
     const isWithinGeofence = distanceMeters !== null && distanceMeters <= radiusMeters
 
+    // Combine mount check with runtime sign-in error check
     const isSuspended = suspensionData.is_suspended || (signInError && signInError.toLowerCase().includes('suspended'))
 
-    // Continuously poll GPS until within geofence (pauses while suspended or once inside radius)
+    // Continuously poll GPS in background until inside geofence (stops once suspended or inside radius)
     useEffect(() => {
         if (loadingSuspension || isSuspended || isWithinGeofence) {
             setLocating(false)
@@ -94,7 +95,7 @@ const VenueMap = ({
         let cancelled = false
         let retryTimer = null
 
-        const pollUntilInside = async () => {
+        const pollLocation = async () => {
             if (cancelled) return
             setLocating(true)
 
@@ -118,7 +119,7 @@ const VenueMap = ({
                 }
             } catch (err) {
                 if (!cancelled) {
-                    console.warn("Location check retry:", err?.message || err)
+                    console.warn("Location poll retry:", err?.message || err)
                 }
             } finally {
                 if (!cancelled) {
@@ -127,11 +128,11 @@ const VenueMap = ({
             }
 
             if (!cancelled) {
-                retryTimer = setTimeout(pollUntilInside, 1500)
+                retryTimer = setTimeout(pollLocation, 1500)
             }
         }
 
-        pollUntilInside()
+        pollLocation()
 
         return () => {
             cancelled = true
