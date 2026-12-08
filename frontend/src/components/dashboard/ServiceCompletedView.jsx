@@ -201,7 +201,7 @@ export default function ServiceCompletedView({ member, stream }) {
 
                     {hasTokens && (
                         <button
-                            onClick={() => navigate('/token')}
+                            onClick={() => navigate('/tokens')}
                             style={{
                                 gridColumn: '1 / -1',
                                 background: '#ffffff',

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { MapContainer, TileLayer, Marker, Circle, useMap } from 'react-leaflet'
 import { MapPin, Lock } from 'lucide-react'
 import { venuePin, userPin, getDistanceInMeters } from "../leafletIcons"
+import { getStableLocation } from "../../../utils/location"
 import api from "../../../services/api"
 
 // Helper component to dynamically adjust map bounds
@@ -23,9 +24,29 @@ function RecenterAutomatically({ venueLat, venueLng, userLocation }) {
     return null
 }
 
-const VenueMap = ({ meeting, userLocation, cardStyle, signInError, signingIn, formatTime, member, handleSignIn, signInClose }) => {
+const VenueMap = ({
+    meeting,
+    userLocation,
+    onLocationUpdate,
+    cardStyle,
+    signInError,
+    signingIn,
+    formatTime,
+    member,
+    handleSignIn,
+    signInClose
+}) => {
     const [suspensionData, setSuspensionData] = useState({ is_suspended: false, missed_meeting: null })
     const [loadingSuspension, setLoadingSuspension] = useState(true)
+    const [liveLocation, setLiveLocation] = useState(userLocation || null)
+    const [locating, setLocating] = useState(false)
+
+    // Keep liveLocation in sync if parent passes a newer userLocation
+    useEffect(() => {
+        if (userLocation?.lat && userLocation?.lng) {
+            setLiveLocation(userLocation)
+        }
+    }, [userLocation])
 
     // Automatically check backend suspension route on mount
     useEffect(() => {
@@ -33,7 +54,7 @@ const VenueMap = ({ meeting, userLocation, cardStyle, signInError, signingIn, fo
             if (!member?.id) return
             try {
                 const response = await api.get(`/attendance/suspension/${member.id}`)
-                const {data} = response
+                const { data } = response
                 if (data?.success) {
                     setSuspensionData(data.data)
                 }
@@ -48,24 +69,83 @@ const VenueMap = ({ meeting, userLocation, cardStyle, signInError, signingIn, fo
     }, [member?.id])
 
     const isLate = meeting.state === 'open_late'
-    const totalCost = isLate ? meeting.meeting_cost + meeting.lateness_cost : meeting.meeting_cost    
+    const totalCost = isLate ? meeting.meeting_cost + meeting.lateness_cost : meeting.meeting_cost
     const venueLat = parseFloat(meeting.venue_lat)
-    const venueLng = parseFloat(meeting.venue_lng)    
+    const venueLng = parseFloat(meeting.venue_lng)
+    const radiusMeters = Number(meeting.radius_meters || 100)
 
-    const distanceMeters = (userLocation?.lat && userLocation?.lng)
-        ? getDistanceInMeters(userLocation.lat, userLocation.lng, venueLat, venueLng)
-        : null    
+    const activeLocation = liveLocation?.lat && liveLocation?.lng ? liveLocation : userLocation
+
+    const distanceMeters = (activeLocation?.lat && activeLocation?.lng)
+        ? getDistanceInMeters(activeLocation.lat, activeLocation.lng, venueLat, venueLng)
+        : null
+
+    const isWithinGeofence = distanceMeters !== null && distanceMeters <= radiusMeters
+
+    const isSuspended = suspensionData.is_suspended || (signInError && signInError.toLowerCase().includes('suspended'))
+
+    // Continuously poll GPS until within geofence (pauses while suspended or once inside radius)
+    useEffect(() => {
+        if (loadingSuspension || isSuspended || isWithinGeofence) {
+            setLocating(false)
+            return
+        }
+
+        let cancelled = false
+        let retryTimer = null
+
+        const pollUntilInside = async () => {
+            if (cancelled) return
+            setLocating(true)
+
+            try {
+                const reading = await getStableLocation(20, 8000)
+                if (cancelled) return
+
+                const nextLoc = {
+                    lat: reading.lat,
+                    lng: reading.lng,
+                    accuracy: reading.accuracy
+                }
+
+                setLiveLocation(nextLoc)
+                onLocationUpdate?.(nextLoc)
+
+                const dist = getDistanceInMeters(reading.lat, reading.lng, venueLat, venueLng)
+                if (dist <= radiusMeters) {
+                    setLocating(false)
+                    return
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    console.warn("Location check retry:", err?.message || err)
+                }
+            } finally {
+                if (!cancelled) {
+                    setLocating(false)
+                }
+            }
+
+            if (!cancelled) {
+                retryTimer = setTimeout(pollUntilInside, 1500)
+            }
+        }
+
+        pollUntilInside()
+
+        return () => {
+            cancelled = true
+            if (retryTimer) clearTimeout(retryTimer)
+        }
+    }, [loadingSuspension, isSuspended, isWithinGeofence, venueLat, venueLng, radiusMeters, onLocationUpdate])
 
     const formattedDistance = distanceMeters !== null
         ? distanceMeters >= 1000
             ? `${(distanceMeters / 1000).toFixed(1)}km away`
             : `${distanceMeters}m away`
-        : null    
-
-    const isWithinGeofence = distanceMeters !== null && distanceMeters <= meeting.radius_meters
-
-    // Combine mount check with runtime sign-in error check
-    const isSuspended = suspensionData.is_suspended || (signInError && signInError.toLowerCase().includes('suspended'))
+        : locating
+            ? 'Updating GPS...'
+            : null
 
     const missedTitle = suspensionData.missed_meeting?.title
     const suspensionReason = missedTitle
@@ -128,17 +208,17 @@ const VenueMap = ({ meeting, userLocation, cardStyle, signInError, signingIn, fo
 
                     <Circle
                         center={[venueLat, venueLng]}
-                        radius={meeting.radius_meters}
+                        radius={radiusMeters}
                         pathOptions={{ color: '#008751', fillColor: '#008751', fillOpacity: 0.15 }}
                     />
 
-                    {userLocation?.lat && userLocation?.lng && (
+                    {activeLocation?.lat && activeLocation?.lng && (
                         <>
-                            <Marker position={[userLocation.lat, userLocation.lng]} icon={userPin} />
+                            <Marker position={[activeLocation.lat, activeLocation.lng]} icon={userPin} />
                             <RecenterAutomatically
                                 venueLat={venueLat}
                                 venueLng={venueLng}
-                                userLocation={userLocation}
+                                userLocation={activeLocation}
                             />
                         </>
                     )}
@@ -153,7 +233,7 @@ const VenueMap = ({ meeting, userLocation, cardStyle, signInError, signingIn, fo
                         right: 0,
                         bottom: 0,
                         zIndex: 2000,
-                        background: 'rgba(255, 255, 255, 0.40)', // Low opacity to keep map clearly visible underneath
+                        background: 'rgba(255, 255, 255, 0.40)',
                         backdropFilter: 'blur(3px)',
                         WebkitBackdropFilter: 'blur(3px)',
                         display: 'flex',
@@ -247,27 +327,27 @@ const VenueMap = ({ meeting, userLocation, cardStyle, signInError, signingIn, fo
 
                         <button
                             onClick={handleSignIn}
-                            disabled={member.token_balance < totalCost || signingIn || !(userLocation && isWithinGeofence)}
+                            disabled={member.token_balance < totalCost || signingIn || !(activeLocation && isWithinGeofence)}
                             style={{
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '6px',
                                 padding: '10px 16px',
                                 borderRadius: '8px',
-                                background: member.token_balance < totalCost || !(userLocation && isWithinGeofence)
+                                background: member.token_balance < totalCost || !(activeLocation && isWithinGeofence)
                                     ? '#c2e0cf' : '#008751',
                                 color: '#ffffff',
                                 border: 'none',
                                 fontWeight: 700,
                                 fontSize: '0.75rem',
-                                cursor: member.token_balance < totalCost || signingIn || !userLocation ? 'not-allowed' : 'pointer',
+                                cursor: member.token_balance < totalCost || signingIn || !activeLocation ? 'not-allowed' : 'pointer',
                                 boxShadow: '0 2px 8px rgba(0,135,81,0.25)'
                             }}
                         >
                             <MapPin size={16} color="white" />
                             {signingIn ? 'Signing in...'
                                 : member.token_balance < totalCost ? 'No Tokens'
-                                : !userLocation ? 'No GPS'
+                                : !activeLocation ? 'Locating...'
                                 : 'Sign In'}
                         </button>
                     </div>

@@ -1,7 +1,9 @@
 import {
     getMeetingSignOutList,
     signOutMember,
-    getTodayMeeting
+    getTodayMeeting,
+    enableSelfSignOut,
+    selfSignOutMember
 } from './signout.service.js'
 
 export const getSignOutList = async (req, res, next) => {
@@ -40,4 +42,50 @@ export const getToday = async (req, res, next) => {
     } catch (err) {
         next(err)
     }
+}
+
+
+export const enableSelf = async (req, res, next) => {
+    try {
+        const { meetingId } = req.body
+        if (!meetingId) {
+            return res.status(400).json({ message: 'meetingId is required' })
+        }
+
+        const updatedMeeting = await enableSelfSignOut(meetingId)
+        return res.json({ data: updatedMeeting })
+    } catch (err) {
+        next(err)
+    }
+}
+
+
+export const selfSignout = async (req, res, next) => {
+  try {
+    const memberId = req.user?.memberId || req.user?.member_id || req.user?.id
+    const { meetingId, location, challengeCode, reversedCode } = req.body
+
+    if (!memberId) {
+      return res.status(401).json({ message: 'Unauthorized member session' })
+    }
+
+    if (!meetingId) {
+      return res.status(400).json({ message: 'meetingId is required' })
+    }
+
+    const record = await selfSignOutMember({
+      memberId,
+      meetingId,
+      location,
+      challengeCode,
+      reversedCode
+    })
+
+    return res.json({ data: record })
+  } catch (err) {
+    if (err?.status) {
+      return res.status(err.status).json({ message: err.message })
+    }
+    next(err)
+  }
 }

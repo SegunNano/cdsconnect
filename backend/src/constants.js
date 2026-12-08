@@ -5,6 +5,10 @@ export const DEFAULT_VENUE_LNG = 3.349012905489806
 // export const DEFAULT_RADIUS_METERS = 1000
 export const DEFAULT_RADIUS_METERS = 100
 
+const USER_WINDOW_MS = 5 * 60 * 1000
+const BACKEND_BUFFER_MS = 10 * 1000
+export const ALLOWED_WINDOW_MS = USER_WINDOW_MS + BACKEND_BUFFER_MS
+
 export const BREAKOUT_SESSIONS = [
     "Web Development",
     "Project Management",

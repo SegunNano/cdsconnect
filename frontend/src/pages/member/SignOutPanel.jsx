@@ -1,13 +1,19 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, CheckCircle, QrCode, X, AlertCircle, Loader } from 'lucide-react'
-import { Html5Qrcode } from 'html5-qrcode'
-import api from '../../services/api'
+import { ArrowLeft, QrCode, X, AlertCircle } from 'lucide-react'
+import {
+  getTodaySignOutMeeting,
+  getSignOutList,
+  confirmSignOut,
+  enableSelfSignOut
+} from '../../services/signout.service'
 import { ConfirmSignOutModal } from '../../components/dashboard/ConfirmSignOutModal'
+import QrScannerCard from '../../components/signout/QrScannerCard'
+import SelfSignOutControl from '../../components/signout/SelfSignOutControl'
+import SignOutList from '../../components/signout/SignOutList'
 
 export default function SignOutPanel() {
   const navigate = useNavigate()
-  const scannerRef = useRef(null)
 
   const [meeting, setMeeting] = useState(null)
   const [attendance, setAttendance] = useState([])
@@ -18,170 +24,89 @@ export default function SignOutPanel() {
   const [scanFeedback, setScanFeedback] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const [isScanning, setIsScanning] = useState(false)
+  const [enablingSelf, setEnablingSelf] = useState(false)
 
   useEffect(() => {
     let isMounted = true
 
-    const fetchData = async () => {
+    const loadPanel = async () => {
       try {
-        const todayRes = await api.get('/signout/today')
-        if (todayRes.data?.data && isMounted) {
-          const meetingData = todayRes.data.data
+        const meetingData = await getTodaySignOutMeeting()
+        if (meetingData && isMounted) {
           setMeeting(meetingData)
-          const listRes = await api.get(`/signout/list/${meetingData.id}`)
-          if (isMounted) {
-            setAttendance(listRes.data?.data?.attendance || [])
-          }
+          const list = await getSignOutList(meetingData.id)
+          if (isMounted) setAttendance(list)
         }
       } catch (err) {
-        if (isMounted) {
-          console.error(err)
-        }
+        if (isMounted) console.error(err)
       } finally {
-        if (isMounted) {
-          setLoading(false)
-        }
+        if (isMounted) setLoading(false)
       }
     }
 
-    fetchData()
-
+    loadPanel()
     return () => {
       isMounted = false
     }
   }, [])
 
   useEffect(() => {
-  if (scanFeedback) {
+    if (!scanFeedback) return
     const timer = setTimeout(() => {
-      setScanFeedback(null) // or setScanFeedback('')
+      setScanFeedback('')
       setIsScanning(true)
     }, 3000)
-
     return () => clearTimeout(timer)
-  }
-}, [scanFeedback])
+  }, [scanFeedback])
 
-const handleDirectQrSignOut = useCallback(async (decodedText) => {
-    setError('')
-    try {
-      let payload
-      try {
-        payload = JSON.parse(decodedText)
-      } catch (pErr) {
-        throw new Error(`Scanned content is not valid JSON. Content: "${decodedText}"`)
-      }
-
-      // Flexible extraction supporting multiple naming conventions from different QR generators
-      const meetingId = payload.meetingId || payload.meeting_id || meeting?.id
-      const attendanceId = payload.attendanceId || payload.attendance_id || payload.id
-      const confirmedName = payload.confirmedName || payload.name || `${payload.first_name || ''} ${payload.last_name || ''}`.trim()
-      const confirmedStateCode = payload.confirmedStateCode || payload.stateCode || payload.state_code
-
-      if (!meetingId || !attendanceId) {
-        throw new Error(
-          `QR code missing required identification fields. Received keys: ${Object.keys(payload).join(', ')}`
-        )
-      }
-
-      setSigningOut(true)
-      await api.post('/signout/confirm', { 
-        meetingId, 
-        attendanceId, 
-        confirmedName: confirmedName || 'Verified Member', 
-        confirmedStateCode: confirmedStateCode || 'N/A' 
-      })
-
-      setAttendance((prev) =>
-        prev.map((a) =>
-          a.id === Number(attendanceId)
-            ? { ...a, signed_out_at: new Date().toISOString() }
-            : a
-        )
+  const markCleared = useCallback((attendanceId) => {
+    setAttendance((prev) =>
+      prev.map((a) =>
+        a.id === Number(attendanceId)
+          ? { ...a, signed_out_at: new Date().toISOString() }
+          : a
       )
+    )
+  }, [])
 
-      setScanFeedback(`Signed-out successfully!`)
-      setIsScanning(false)
-    } catch (err) {
-      console.error('Signout processing error:', err)
-      setError(err.response?.data?.message || err.message || 'Sign-out failed')
-    } finally {
-      setSigningOut(false)
-    }
-  }, [meeting])
-  useEffect(() => {
-    let timeoutId = null
+  const handleQrSuccess = useCallback(async (payload) => {
+    await confirmSignOut(payload)
+    markCleared(payload.attendanceId)
+    setScanFeedback('Signed-out successfully!')
+    setIsScanning(false)
+  }, [markCleared])
 
-    if (isScanning) {
-      timeoutId = setTimeout(() => {
-        const readerElement = document.getElementById('reader')
-        if (!readerElement) return
-
-        const html5QrcodeScanner = new Html5Qrcode('reader')
-        scannerRef.current = html5QrcodeScanner
-
-        const config = {
-          fps: 15,
-          qrbox: { width: 250, height: 250 },
-          aspectRatio: 1.0
-        }
-
-        html5QrcodeScanner
-          .start(
-            { facingMode: 'environment' },
-            config,
-            async (decodedText) => {
-              await handleDirectQrSignOut(decodedText)
-            },
-            () => {
-              // Silenced frame error callback
-            }
-          )
-          .catch((err) => {
-            console.error('Camera Init Error:', err)
-            setError('Unable to access camera. Check permissions or try HTTPS.')
-            setIsScanning(false)
-          })
-      }, 100)
-    }
-
-    return () => {
-      if (timeoutId) clearTimeout(timeoutId)
-
-      if (scannerRef.current) {
-        if (scannerRef.current.isScanning) {
-          scannerRef.current
-            .stop()
-            .catch((err) => console.error('Stop Error:', err))
-        }
-        scannerRef.current = null
-      }
-    }
-  }, [isScanning, handleDirectQrSignOut])
-
-  const handleConfirmSignOut = async (attendanceRecord) => {
+  const handleConfirmSignOut = async (record) => {
     setSigningOut(true)
     setError('')
     try {
-      await api.post('/signout/confirm', {
+      await confirmSignOut({
         meetingId: meeting.id,
-        attendanceId: attendanceRecord.id,
+        attendanceId: record.id,
         confirmedName: form.name,
         confirmedStateCode: form.stateCode
       })
-      setAttendance((prev) =>
-        prev.map((a) =>
-          a.id === attendanceRecord.id
-            ? { ...a, signed_out_at: new Date().toISOString() }
-            : a
-        )
-      )
+      markCleared(record.id)
       setConfirming(null)
       setForm({ name: '', stateCode: '' })
     } catch (err) {
       setError(err.response?.data?.message || 'Verification failed')
     } finally {
       setSigningOut(false)
+    }
+  }
+
+  const handleEnableSelf = async () => {
+    if (!meeting || enablingSelf) return
+    setEnablingSelf(true)
+    setError('')
+    try {
+      const updated = await enableSelfSignOut(meeting.id)
+      if (updated) setMeeting(updated)
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to enable self sign-out')
+    } finally {
+      setEnablingSelf(false)
     }
   }
 
@@ -286,47 +211,14 @@ const handleDirectQrSignOut = useCallback(async (decodedText) => {
 
       {meeting && (
         <div style={{ padding: '16px 20px 0' }}>
-          {/* SCANNER WINDOW */}
-          {isScanning && (
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '18px',
-                padding: '16px',
-                marginBottom: '16px',
-                boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
-                textAlign: 'center'
-              }}
-            >
-              <div
-                style={{
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  color: '#0d1b12',
-                  marginBottom: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px'
-                }}
-              >
-                <Loader size={14} className="spin" /> Camera active — place QR inside box
-              </div>
+          <QrScannerCard
+            isScanning={isScanning}
+            meetingId={meeting.id}
+            onSuccess={handleQrSuccess}
+            onError={setError}
+            setSigningOut={setSigningOut}
+          />
 
-              <div
-                id="reader"
-                style={{
-                  width: '100%',
-                  minHeight: '250px',
-                  borderRadius: '12px',
-                  overflow: 'hidden',
-                  background: '#000000'
-                }}
-              />
-            </div>
-          )}
-
-          {/* SCAN FEEDBACK / SUCCESS */}
           {scanFeedback && (
             <div
               style={{
@@ -367,7 +259,6 @@ const handleDirectQrSignOut = useCallback(async (decodedText) => {
             </div>
           )}
 
-          {/* ERROR FEEDBACK */}
           {error && (
             <div
               style={{
@@ -386,6 +277,12 @@ const handleDirectQrSignOut = useCallback(async (decodedText) => {
               <span>{error}</span>
             </div>
           )}
+
+          <SelfSignOutControl
+            meeting={meeting}
+            enablingSelf={enablingSelf}
+            onEnable={handleEnableSelf}
+          />
 
           {/* STATS */}
           <div
@@ -448,121 +345,7 @@ const handleDirectQrSignOut = useCallback(async (decodedText) => {
             </div>
           </div>
 
-          {/* MANUAL CONFIRMATION PANEL */}
-          {/* {confirming && (
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '18px',
-                padding: '20px',
-                boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
-                marginBottom: '14px',
-                border: '2px solid #008751'
-              }}
-            >
-              <div
-                style={{
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  color: '#0d1b12',
-                  marginBottom: '4px'
-                }}
-              >
-                Verify Member — No. {confirming.sequence_number}
-              </div>
-              <div
-                style={{ fontSize: '0.75rem', color: '#8fa396', marginBottom: '16px' }}
-              >
-                Confirm manual details
-              </div>
-
-              <div style={{ marginBottom: '12px' }}>
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Full name"
-                  style={{
-                    width: '100%',
-                    background: '#f2f4f7',
-                    border: 'none',
-                    borderRadius: '10px',
-                    padding: '12px 14px',
-                    fontSize: '0.85rem',
-                    outline: 'none',
-                    fontFamily: "'Plus Jakarta Sans', sans-serif",
-                    marginBottom: '8px'
-                  }}
-                />
-                <input
-                  type="text"
-                  value={form.stateCode}
-                  onChange={(e) =>
-                    setForm({ ...form, stateCode: e.target.value.toUpperCase() })
-                  }
-                  placeholder="State code"
-                  style={{
-                    width: '100%',
-                    background: '#f2f4f7',
-                    border: 'none',
-                    borderRadius: '10px',
-                    padding: '12px 14px',
-                    fontSize: '0.85rem',
-                    outline: 'none',
-                    fontFamily: "'Plus Jakarta Sans', sans-serif"
-                  }}
-                />
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '8px'
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirming(null)
-                    setForm({ name: '', stateCode: '' })
-                    setError('')
-                  }}
-                  style={{
-                    background: '#f2f4f7',
-                    border: 'none',
-                    borderRadius: '10px',
-                    padding: '12px',
-                    cursor: 'pointer',
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
-                    color: '#4a5e52'
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConfirmSignOut(confirming)}
-                  disabled={signingOut || !form.name || !form.stateCode}
-                  style={{
-                    background: '#008751',
-                    border: 'none',
-                    borderRadius: '10px',
-                    padding: '12px',
-                    cursor: signingOut ? 'not-allowed' : 'pointer',
-                    fontSize: '0.82rem',
-                    fontWeight: 600,
-                    color: 'white'
-                  }}
-                >
-                  {signingOut ? 'Verifying...' : 'Confirm'}
-                </button>
-              </div>
-            </div>
-          )} */}
           {confirming && (
-
             <ConfirmSignOutModal
               confirming={confirming}
               form={form}
@@ -578,101 +361,18 @@ const handleDirectQrSignOut = useCallback(async (decodedText) => {
             />
           )}
 
-          {/* LIST */}
-          <div
-            style={{
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              color: '#8fa396',
-              textTransform: 'uppercase',
-              letterSpacing: '0.8px',
-              marginBottom: '10px'
+          <SignOutList
+            attendance={attendance}
+            isModalOpen={!!confirming}
+            onSelectRecord={(record) => {
+              setConfirming(record)
+              setForm({
+                name: `${record.first_name} ${record.last_name}`,
+                stateCode: record.state_code
+              })
+              setError('')
             }}
-          >
-            Sign-in List
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {attendance.map((record) => (
-              <div
-                key={record.id}
-                style={{
-                  background: '#ffffff',
-                  borderRadius: '12px',
-                  padding: '14px 16px',
-                  boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  opacity: record.signed_out_at ? 0.6 : 1
-                }}
-              >
-                <div
-                  style={{
-                    width: '36px',
-                    height: '36px',
-                    background: record.signed_out_at ? '#e6f4ee' : '#f2f4f7',
-                    borderRadius: '10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: 800,
-                    fontSize: '0.9rem',
-                    color: record.signed_out_at ? '#008751' : '#0d1b12',
-                    flexShrink: 0
-                  }}
-                >
-                  {record.sequence_number}
-                </div>
-
-                <div style={{ flex: 1 }}>
-                  <div
-                    style={{
-                      fontSize: '0.85rem',
-                      fontWeight: 600,
-                      color: '#0d1b12',
-                      marginBottom: '2px'
-                    }}
-                  >
-                    {record.first_name} {record.last_name}
-                  </div>
-                  <div style={{ fontSize: '0.7rem', color: '#8fa396' }}>
-                    {record.state_code}
-                    {record.is_late ? ' · Late' : ''}
-                  </div>
-                </div>
-
-                {record.signed_out_at ? (
-                  <CheckCircle size={20} color="#008751" />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirming(record)
-                      setForm({
-                        name: `${record.first_name} ${record.last_name}`,
-                        stateCode: record.state_code
-                      })
-                      setError('')
-                    }}
-                    disabled={!!confirming}
-                    style={{
-                      background: '#008751',
-                      border: 'none',
-                      borderRadius: '8px',
-                      padding: '8px 12px',
-                      cursor: confirming ? 'not-allowed' : 'pointer',
-                      fontSize: '0.72rem',
-                      fontWeight: 600,
-                      color: 'white'
-                    }}
-                  >
-                    Sign Out
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
+          />
         </div>
       )}
     </div>
