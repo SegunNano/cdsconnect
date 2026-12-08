@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Plus, ToggleLeft, ToggleRight, ChevronDown, ChevronUp } from 'lucide-react'
+import { Plus, ToggleLeft, ToggleRight, ChevronDown, ChevronUp, Lock } from 'lucide-react'
 import { createStream } from '../../services/dev.service'
 
-export default function StreamsTab({ streams, inputStyle, sectionHead, card, onCreated, onToggle, onUnlockCertificates, certCost, setCertCost, }) {
+export default function StreamsTab({ streams, inputStyle, sectionHead, card, onCreated, onToggle, onUnlockCertificates, certCost, setCertCost }) {
     const [showForm, setShowForm] = useState(false)
     const [expandedStreamId, setExpandedStreamId] = useState(null)
     const [form, setForm] = useState({
@@ -31,7 +31,8 @@ export default function StreamsTab({ streams, inputStyle, sectionHead, card, onC
         }
     }
 
-    const toggleExpand = (id) => {
+    const toggleExpand = (id, isDistributed) => {
+        if (isDistributed) return
         setExpandedStreamId(prev => prev === id ? null : id)
     }
 
@@ -159,7 +160,9 @@ export default function StreamsTab({ streams, inputStyle, sectionHead, card, onC
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {streams.map(stream => {
-                    const isExpanded = expandedStreamId === stream.id
+                    const isDistributed = stream.certificates_distributed === true
+                    const isExpanded = !isDistributed && expandedStreamId === stream.id
+
                     return (
                         <div
                             key={stream.id}
@@ -167,32 +170,67 @@ export default function StreamsTab({ streams, inputStyle, sectionHead, card, onC
                                 ...card,
                                 display: 'flex',
                                 flexDirection: 'column',
-                                marginBottom: 0
+                                marginBottom: 0,
+                                background: isDistributed ? '#f3f5f4' : (card?.background || '#ffffff'),
+                                opacity: isDistributed ? 0.65 : 1,
+                                cursor: isDistributed ? 'not-allowed' : 'default'
                             }}
                         >
                             {/* Main Row / Header */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <div 
-                                    onClick={() => toggleExpand(stream.id)}
-                                    style={{ flex: 1, cursor: 'pointer' }}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                                <div
+                                    onClick={() => toggleExpand(stream.id, isDistributed)}
+                                    style={{ flex: 1, cursor: isDistributed ? 'not-allowed' : 'pointer' }}
                                 >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0d1b12' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                        <div style={{
+                                            fontSize: '0.88rem',
+                                            fontWeight: 700,
+                                            color: isDistributed ? '#6b7c72' : '#0d1b12'
+                                        }}>
                                             {stream.year} Batch {stream.batch} Stream {stream.stream}
                                         </div>
-                                        {isExpanded ? <ChevronUp size={16} color="#8fa396" /> : <ChevronDown size={16} color="#8fa396" />}
+                                        {isDistributed ? (
+                                            <span style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '4px',
+                                                background: '#e5e9e7',
+                                                color: '#5c6e64',
+                                                fontSize: '0.62rem',
+                                                fontWeight: 700,
+                                                padding: '2px 7px',
+                                                borderRadius: '6px',
+                                                textTransform: 'uppercase',
+                                                letterSpacing: '0.4px'
+                                            }}>
+                                                <Lock size={10} />
+                                                Certificates Distributed
+                                            </span>
+                                        ) : (
+                                            isExpanded
+                                                ? <ChevronUp size={16} color="#8fa396" />
+                                                : <ChevronDown size={16} color="#8fa396" />
+                                        )}
                                     </div>
                                     <div style={{ fontSize: '0.72rem', color: '#8fa396', marginTop: '2px' }}>
                                         {stream.callup_date} → {stream.service_end}
                                     </div>
                                 </div>
                                 <button
-                                    onClick={() => onToggle(stream.id)}
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                                    type="button"
+                                    disabled={isDistributed}
+                                    onClick={() => !isDistributed && onToggle(stream.id)}
+                                    style={{
+                                        background: 'none',
+                                        border: 'none',
+                                        cursor: isDistributed ? 'not-allowed' : 'pointer',
+                                        padding: 0
+                                    }}
                                 >
                                     {stream.is_active
-                                        ? <ToggleRight size={28} color="#008751" />
-                                        : <ToggleLeft size={28} color="#8fa396" />
+                                        ? <ToggleRight size={28} color={isDistributed ? '#9aa8a0' : '#008751'} />
+                                        : <ToggleLeft size={28} color="#9aa8a0" />
                                     }
                                 </button>
                             </div>
@@ -209,7 +247,7 @@ export default function StreamsTab({ streams, inputStyle, sectionHead, card, onC
                                             padding: '10px 12px', fontSize: '0.78rem',
                                             color: '#008751', fontWeight: 500
                                         }}>
-                                            ✅ Unlocked · {stream.certificate_cost_tokens} tokens
+                                            Unlocked · {stream.certificate_cost_tokens} tokens
                                         </div>
                                     ) : (
                                         <div style={{ display: 'flex', gap: '8px' }}>
@@ -227,6 +265,7 @@ export default function StreamsTab({ streams, inputStyle, sectionHead, card, onC
                                                 }}
                                             />
                                             <button
+                                                type="button"
                                                 onClick={() => onUnlockCertificates(stream.id, certCost[stream.id])}
                                                 style={{
                                                     background: '#008751', border: 'none',
