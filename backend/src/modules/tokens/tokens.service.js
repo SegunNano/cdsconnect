@@ -438,50 +438,77 @@ export const getAllTopUps = async () => {
 }
 
 export const transferTokens = async (senderId, recipientStateCode, tokensToTransfer) => {
-    if (tokensToTransfer < 1) {
+    if (!Number.isInteger(tokensToTransfer) || tokensToTransfer < 1) {
         throw { status: 400, message: 'Must transfer at least 1 token.' }
+    }
+
+    const normalizedRecipientCode = recipientStateCode?.toUpperCase().trim()
+    if (!normalizedRecipientCode) {
+        throw { status: 400, message: 'Recipient state code is required.' }
     }
 
     const client = await pool.connect()
 
     try {
         await client.query('BEGIN')
+
+        // 1. Fetch sender row first by id
         const senderResult = await client.query(
-            'SELECT id, first_name, last_name, token_balance FROM members WHERE id = $1 FOR UPDATE',
+            `SELECT id, first_name, last_name, state_code, token_balance, is_active
+             FROM members
+             WHERE id = $1
+             FOR UPDATE`,
             [senderId]
         )
-        const sender = senderResult.rows[0]
 
+        if (senderResult.rows.length === 0) {
+            throw { status: 404, message: 'Sender account not found.' }
+        }
+
+        const sender = senderResult.rows[0]
+        
         if (sender.token_balance < tokensToTransfer) {
             throw {
                 status: 400,
                 message: `Insufficient tokens. You have ${sender.token_balance} token${sender.token_balance !== 1 ? 's' : ''}.`
             }
         }
+        // 2. Compare with sender's state_code before querying recipient
+        const senderStateCode = sender.state_code?.toUpperCase().trim()
 
+        if (senderStateCode && senderStateCode === normalizedRecipientCode) {
+            throw { status: 400, message: 'You cannot transfer tokens to yourself.' }
+        }
+
+        // 3. Query recipient row by state_code
         const recipientResult = await client.query(
-            `SELECT id, first_name, last_name, token_balance, is_active, member_type
-            FROM members WHERE state_code = $1`,
-            [recipientStateCode.toUpperCase().trim()]
-        )
-
+            `SELECT id, first_name, last_name, state_code, token_balance, is_active, member_type
+             FROM members
+             WHERE UPPER(TRIM(state_code)) = $1
+             FOR UPDATE`,
+             [normalizedRecipientCode]
+            )
+            
         if (recipientResult.rows.length === 0) {
             throw { status: 404, message: 'Member with that state code not found.' }
         }
 
         const recipient = recipientResult.rows[0]
 
-        if (recipient.id === senderId) {
+        // 4. Compare ids again
+        if (recipient.id === sender.id) {
             throw { status: 400, message: 'You cannot transfer tokens to yourself.' }
         }
 
+
         if (!recipient.is_active) {
-            throw { status: 400, message: 'That member account is no longer active.' }
+            throw { status: 400, message: 'Recipient account is inactive and cannot receive tokens.' }
         }
 
         if (recipient.member_type !== 'corps_member') {
             throw { status: 400, message: 'Tokens can only be transferred to corps members.' }
         }
+
 
         await client.query(
             'UPDATE members SET token_balance = token_balance - $1 WHERE id = $2',
@@ -495,7 +522,7 @@ export const transferTokens = async (senderId, recipientStateCode, tokensToTrans
 
         await client.query(
             `INSERT INTO token_transfers (sender_id, recipient_id, tokens)
-            VALUES ($1, $2, $3)`,
+             VALUES ($1, $2, $3)`,
             [senderId, recipient.id, tokensToTransfer]
         )
 
@@ -504,13 +531,13 @@ export const transferTokens = async (senderId, recipientStateCode, tokensToTrans
         await createNotification(
             senderId,
             'Tokens Sent',
-            `You sent ${tokensToTransfer} token${tokensToTransfer !== 1 ? 's' : ''} to ${recipient.first_name} ${recipient.last_name} (${recipientStateCode.toUpperCase()}).`,
+            `You sent ${tokensToTransfer} token${tokensToTransfer !== 1 ? 's' : ''} to ${recipient.first_name} ${recipient.last_name} (${normalizedRecipientCode}).`,
             'token_transfer'
         ).catch(err => console.error('Notification error:', err))
 
         await createNotification(
             recipient.id,
-            'Tokens Received 🎉',
+            'Tokens Received',
             `${sender.first_name} ${sender.last_name} sent you ${tokensToTransfer} token${tokensToTransfer !== 1 ? 's' : ''}.`,
             'token_transfer'
         ).catch(err => console.error('Notification error:', err))
@@ -520,7 +547,6 @@ export const transferTokens = async (senderId, recipientStateCode, tokensToTrans
             recipient_name: `${recipient.first_name} ${recipient.last_name}`,
             new_balance: sender.token_balance - tokensToTransfer
         }
-
     } catch (err) {
         await client.query('ROLLBACK')
         throw err
