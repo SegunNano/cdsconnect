@@ -85,11 +85,12 @@ const Avatar = ({ member, bg, color }) => (
     </div>
 )
 
-const rowStyle = (open) => ({
+const rowStyle = (open, expandable = true) => ({
     background: '#ffffff',
     borderRadius: open ? '14px 14px 0 0' : '14px',
     padding: '14px 16px', boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
-    display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer',
+    display: 'flex', alignItems: 'center', gap: '12px',
+    cursor: expandable ? 'pointer' : 'default',
     border: open ? '2px solid #008751' : '2px solid transparent',
     borderBottom: open ? 'none' : '2px solid transparent'
 })
@@ -320,34 +321,41 @@ export default function MembersTab({
 
     // ── MEMBER CARD RENDERER ────────────────────────────────────
     const renderCorpsMemberCard = (m) => {
-        const open = selectedMember?.id === m.id
-        // Only active members can carry a suspension badge
-        const isSuspended = Boolean(m.is_active) &&
+        const isInactive = !m.is_active
+        const isInactiveDev = isInactive && Boolean(m.is_dev)
+        const isLockedInactive = isInactive && !m.is_dev
+        const canExpand = !isLockedInactive
+
+        const open = canExpand && selectedMember?.id === m.id
+        const isSuspended = !isInactive &&
             (localSuspensions[m.id]?.is_suspended ?? m.is_suspended)
-        // Inactive members are grayed out and unupdatable unless they are a dev
-        const isGrayedOut = !m.is_active && !m.is_dev
         const notice = notices[m.id]
         const isSelf = m.id === currentMemberId
 
+        const handleCardClick = () => {
+            if (!canExpand) return
+            setSelectedMember(open ? null : m)
+        }
+
         return (
-            <div key={m.id} style={{ opacity: isGrayedOut ? 0.58 : 1 }}>
+            <div key={m.id} style={{ opacity: isLockedInactive ? 0.58 : 1 }}>
                 {/* ROW */}
-                <div onClick={() => setSelectedMember(open ? null : m)} style={rowStyle(open)}>
+                <div onClick={handleCardClick} style={rowStyle(open, canExpand)}>
                     <Avatar
                         member={m}
-                        bg={!isGrayedOut ? '#e6f4ee' : '#f2f4f7'}
-                        color={!isGrayedOut ? '#008751' : '#8fa396'}
+                        bg={!isLockedInactive ? '#e6f4ee' : '#f2f4f7'}
+                        color={!isLockedInactive ? '#008751' : '#8fa396'}
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                             fontSize: '0.85rem', fontWeight: 600,
-                            color: !isGrayedOut ? '#0d1b12' : '#8fa396',
+                            color: !isLockedInactive ? '#0d1b12' : '#8fa396',
                             marginBottom: '2px', display: 'flex',
                             alignItems: 'center', gap: '6px', flexWrap: 'wrap'
                         }}>
                             <span>{m.first_name} {m.last_name}</span>
                             {m.is_dev && <Badge bg="#eef2ff" color="#4f46e5">DEV</Badge>}
-                            {!m.is_active && <Badge bg="#fff0f0" color="#e53e3e">INACTIVE</Badge>}
+                            {isInactive && <Badge bg="#fff0f0" color="#e53e3e">INACTIVE</Badge>}
                             {isSuspended && (
                                 <Badge bg="#fff0f0" color="#e53e3e">
                                     SUSPENDED{m.reinstatement_count > 0 ? ` (×${m.reinstatement_count + 1})` : ''}
@@ -359,23 +367,42 @@ export default function MembersTab({
                             {m.stream_year ? ` · ${m.stream_year} Batch ${m.stream_batch}` : ''}
                         </div>
                     </div>
-                    <Chevron open={open} />
+                    {canExpand && <Chevron open={open} />}
                 </div>
 
-                {/* EXPANDED PANEL — all buttons stacked */}
-                {open && (
+                {/* EXPANDED PANEL */}
+                {open && isInactiveDev && (
                     <div style={panelStyle}>
                         {notice && (
                             <div style={{ marginBottom: '12px' }}>
                                 <Notice type={notice.type}>{notice.text}</Notice>
                             </div>
                         )}
+                        {devErrors[m.id] && (
+                            <div style={{ marginBottom: '8px' }}>
+                                <Notice type="error">{devErrors[m.id]}</Notice>
+                            </div>
+                        )}
+                        {!isSelf && (
+                            <button
+                                onClick={() => handleToggleDev(m.id)}
+                                disabled={actionLoading[`dev_${m.id}`]}
+                                style={btn('#fff8e6', '#d4900a', {
+                                    opacity: actionLoading[`dev_${m.id}`] ? 0.6 : 1
+                                })}
+                            >
+                                <Shield size={14} color="#d4900a" />
+                                {actionLoading[`dev_${m.id}`] ? 'Updating...' : 'Remove Dev Access'}
+                            </button>
+                        )}
+                    </div>
+                )}
 
-                        {isGrayedOut && (
+                {open && !isInactive && (
+                    <div style={panelStyle}>
+                        {notice && (
                             <div style={{ marginBottom: '12px' }}>
-                                <Notice type="error">
-                                    Inactive member records are locked and cannot be updated.
-                                </Notice>
+                                <Notice type={notice.type}>{notice.text}</Notice>
                             </div>
                         )}
 
@@ -390,11 +417,10 @@ export default function MembersTab({
                             <select
                                 value={m.role}
                                 onChange={e => handleRoleUpdate(m.id, e.target.value)}
-                                disabled={isGrayedOut || actionLoading[`role_${m.id}`]}
+                                disabled={actionLoading[`role_${m.id}`]}
                                 style={{
                                     ...selectStyle,
-                                    opacity: (isGrayedOut || actionLoading[`role_${m.id}`]) ? 0.6 : 1,
-                                    cursor: isGrayedOut ? 'not-allowed' : 'pointer'
+                                    opacity: actionLoading[`role_${m.id}`] ? 0.6 : 1
                                 }}
                             >
                                 {ROLES.map(role => {
@@ -414,11 +440,7 @@ export default function MembersTab({
                             {/* EDIT DETAILS */}
                             <button
                                 onClick={() => setEditingMember(m)}
-                                disabled={isGrayedOut}
-                                style={btn('#eaf2fb', '#2b6cb0', {
-                                    opacity: isGrayedOut ? 0.5 : 1,
-                                    cursor: isGrayedOut ? 'not-allowed' : 'pointer'
-                                })}
+                                style={btn('#eaf2fb', '#2b6cb0')}
                             >
                                 <Pencil size={14} color="#2b6cb0" />
                                 Edit Details
@@ -430,14 +452,11 @@ export default function MembersTab({
                                     {devErrors[m.id] && <Notice type="error">{devErrors[m.id]}</Notice>}
                                     <button
                                         onClick={() => handleToggleDev(m.id)}
-                                        disabled={isGrayedOut || actionLoading[`dev_${m.id}`] || (!m.is_dev && maxDevsReached)}
+                                        disabled={actionLoading[`dev_${m.id}`] || (!m.is_dev && maxDevsReached)}
                                         style={btn(
                                             m.is_dev ? '#fff8e6' : '#eef2ff',
                                             m.is_dev ? '#d4900a' : '#4f46e5',
-                                            {
-                                                opacity: (isGrayedOut || (!m.is_dev && maxDevsReached)) ? 0.5 : 1,
-                                                cursor: (isGrayedOut || (!m.is_dev && maxDevsReached)) ? 'not-allowed' : 'pointer'
-                                            }
+                                            { opacity: (!m.is_dev && maxDevsReached) ? 0.5 : 1 }
                                         )}
                                     >
                                         <Shield size={14} color={m.is_dev ? '#d4900a' : '#4f46e5'} />
@@ -452,10 +471,9 @@ export default function MembersTab({
                             {/* RESET DEVICE */}
                             <button
                                 onClick={() => handleResetDevice(m.id)}
-                                disabled={isGrayedOut || actionLoading[`device_${m.id}`]}
+                                disabled={actionLoading[`device_${m.id}`]}
                                 style={btn('#f2f4f7', '#4a5e52', {
-                                    opacity: (isGrayedOut || actionLoading[`device_${m.id}`]) ? 0.5 : 1,
-                                    cursor: isGrayedOut ? 'not-allowed' : 'pointer'
+                                    opacity: actionLoading[`device_${m.id}`] ? 0.6 : 1
                                 })}
                             >
                                 <Smartphone size={14} color="#4a5e52" />
@@ -465,10 +483,9 @@ export default function MembersTab({
                             {/* RESET PIN */}
                             <button
                                 onClick={() => handleResetPin(m)}
-                                disabled={isGrayedOut || actionLoading[`pin_${m.id}`]}
+                                disabled={actionLoading[`pin_${m.id}`]}
                                 style={btn('#fff8e6', '#d4900a', {
-                                    opacity: (isGrayedOut || actionLoading[`pin_${m.id}`]) ? 0.5 : 1,
-                                    cursor: isGrayedOut ? 'not-allowed' : 'pointer'
+                                    opacity: actionLoading[`pin_${m.id}`] ? 0.6 : 1
                                 })}
                             >
                                 <KeyRound size={14} color="#d4900a" />
@@ -476,7 +493,7 @@ export default function MembersTab({
                             </button>
 
                             {/* MARK PRESENT */}
-                            {!isSelf && m.is_active && (
+                            {!isSelf && (
                                 <button
                                     onClick={() => setMarkPresentMember(m)}
                                     style={btn('#e6f4ee', '#008751')}
@@ -490,11 +507,10 @@ export default function MembersTab({
                             {isSuspended && !isSelf && (
                                 <button
                                     onClick={() => handleReinstate(m)}
-                                    disabled={isGrayedOut || actionLoading[`reinstate_${m.id}`]}
+                                    disabled={actionLoading[`reinstate_${m.id}`]}
                                     style={btn('#fff8e6', '#d4900a', {
                                         border: '1px solid #d4900a',
-                                        opacity: (isGrayedOut || actionLoading[`reinstate_${m.id}`]) ? 0.5 : 1,
-                                        cursor: isGrayedOut ? 'not-allowed' : 'pointer'
+                                        opacity: actionLoading[`reinstate_${m.id}`] ? 0.6 : 1
                                     })}
                                 >
                                     <UserCheck size={14} color="#d4900a" />
@@ -503,7 +519,7 @@ export default function MembersTab({
                             )}
 
                             {/* DEACTIVATE */}
-                            {m.is_active && !isSelf && (
+                            {!isSelf && (
                                 <button
                                     onClick={() => handleDeactivate(m)}
                                     style={btn('#fff0f0', '#e53e3e')}
