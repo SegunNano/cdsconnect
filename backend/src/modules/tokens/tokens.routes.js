@@ -15,6 +15,7 @@ import {
 import authMiddleware from '../../middlewares/auth.middleware.js'
 import { requireRole } from '../../middlewares/role.middleware.js'
 import devMiddleware from '../../middlewares/dev.middleware.js'
+import requireActiveMiddleware from '../../middlewares/requireActive.middleware.js'
 
 const router = Router()
 
@@ -32,6 +33,7 @@ router.use(authMiddleware)
 router.post('/transfer', transfer)
 router.get('/history', history)
 
+router.use(requireActiveMiddleware)
 // Phase 2: Top-up Requests (Member Side)
 router.post('/requests', upload.single('proof'), submitRequest)
 router.get('/requests/me', getMyRequests)

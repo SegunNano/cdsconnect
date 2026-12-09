@@ -54,6 +54,45 @@ export default function CoordinatorOverviewTab({
                 </div>
             </div>
 
+            {pendingExcuses.length > 0 && (
+                <div
+                    onClick={onOpenExcuses}
+                    style={{
+                        ...cardStyle,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '12px',
+                        cursor: 'pointer',
+                        border: '1px solid #fff8e6',
+                        marginBottom: '14px'
+                    }}
+                >
+                    <div style={{
+                        width: '44px', height: '44px',
+                        background: '#fff8e6', borderRadius: '12px',
+                        display: 'flex', alignItems: 'center',
+                        justifyContent: 'center', flexShrink: 0
+                    }}>
+                        <Clock size={20} color="#d4900a" />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0d1b12' }}>
+                            Pending Excuses
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#8fa396' }}>
+                            {pendingExcuses.length} awaiting review
+                        </div>
+                    </div>
+                    <div style={{
+                        background: '#fff8e6', color: '#d4900a',
+                        fontSize: '0.72rem', fontWeight: 700,
+                        padding: '4px 10px', borderRadius: '20px'
+                    }}>
+                        {pendingExcuses.length}
+                    </div>
+                </div>
+            )}
+
             <div style={sectionHeadStyle}>Active Streams</div>
             {overview.active_streams.map(stream => (
                 <div key={stream.id} style={{
@@ -90,44 +129,6 @@ export default function CoordinatorOverviewTab({
                     </div>
                 </div>
             ))}
-
-            {pendingExcuses.length > 0 && (
-                <div
-                    onClick={onOpenExcuses}
-                    style={{
-                        ...cardStyle,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
-                        cursor: 'pointer',
-                        border: '1px solid #fff8e6'
-                    }}
-                >
-                    <div style={{
-                        width: '44px', height: '44px',
-                        background: '#fff8e6', borderRadius: '12px',
-                        display: 'flex', alignItems: 'center',
-                        justifyContent: 'center', flexShrink: 0
-                    }}>
-                        <Clock size={20} color="#d4900a" />
-                    </div>
-                    <div style={{ flex: 1 }}>
-                        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0d1b12' }}>
-                            Pending Excuses
-                        </div>
-                        <div style={{ fontSize: '0.72rem', color: '#8fa396' }}>
-                            {pendingExcuses.length} awaiting review
-                        </div>
-                    </div>
-                    <div style={{
-                        background: '#fff8e6', color: '#d4900a',
-                        fontSize: '0.72rem', fontWeight: 700,
-                        padding: '4px 10px', borderRadius: '20px'
-                    }}>
-                        {pendingExcuses.length}
-                    </div>
-                </div>
-            )}
         </>
     )
 }

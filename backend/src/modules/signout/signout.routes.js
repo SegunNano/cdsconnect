@@ -2,12 +2,13 @@ import { Router } from 'express'
 import { getSignOutList, signOut, getToday, enableSelf, selfSignout } from './signout.controller.js'
 import authMiddleware from '../../middlewares/auth.middleware.js'
 import { requireRole } from '../../middlewares/role.middleware.js'
+import requireActiveMiddleware from '../../middlewares/requireActive.middleware.js'
 
 const router = Router()
 
 router.use(authMiddleware)
 
-router.post('/self', selfSignout)
+router.post('/self', requireActiveMiddleware,  selfSignout)
 
 router.use(requireRole('president', 'vice_president'))
 

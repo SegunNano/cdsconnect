@@ -3,6 +3,7 @@ import { getAccount, getStatus, toggle, updateAccount } from './settings.control
 import authMiddleware from '../../middlewares/auth.middleware.js'
 import devMiddleware from '../../middlewares/dev.middleware.js'
 import { pinAttempts } from '../../middlewares/pinAttempts.js'
+import requireActiveMiddleware from '../../middlewares/requireActive.middleware.js'
 
 const router = Router()
 
@@ -11,7 +12,7 @@ router.get('/registration', getStatus)
 
 router.use(authMiddleware)
 
-router.get('/payment-account', getAccount)
+router.get('/payment-account', requireActiveMiddleware,  getAccount)
 
 router.use(devMiddleware)
 

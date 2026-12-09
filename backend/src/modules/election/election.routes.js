@@ -4,6 +4,7 @@ import authMiddleware from '../../middlewares/auth.middleware.js'
 import devMiddleware from '../../middlewares/dev.middleware.js'
 import { pinAttempts } from '../../middlewares/pinAttempts.js'
 import * as electionController from './election.controller.js'
+import requireActiveMiddleware from '../../middlewares/requireActive.middleware.js'
 
 const router = Router()
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } })
@@ -19,6 +20,8 @@ const corpsOnly = (req, res, next) =>
         
 router.use(authMiddleware)
 router.use(corpsOnly)
+router.use(requireActiveMiddleware)
+
 
 
 

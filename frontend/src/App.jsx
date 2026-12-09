@@ -62,15 +62,17 @@ export default function App() {
                     <Route path="/home" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                     <Route path="/attendance" element={<ProtectedRoute><AttendanceHistory /></ProtectedRoute>} />
                     <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
-                    <Route path="/excuse" element={<ProtectedRoute><ExcuseForm /></ProtectedRoute>} />
                     <Route path="/clearance" element={<ProtectedRoute><ClearanceSlip /></ProtectedRoute>} />
                     <Route path="/clearance/:meetingId" element={<ProtectedRoute><ClearanceSlip /></ProtectedRoute>} />
                     <Route path="/tokens" element={<ProtectedRoute><TokenHistory /></ProtectedRoute>} />
+
                     <Route path="/topup" element={<ProtectedRoute roles={ROUTE_ROLES.topup}><TopUp /></ProtectedRoute>} />
                     <Route path="/treasury" element={<ProtectedRoute roles={ROUTE_ROLES.treasury}><Treasury /></ProtectedRoute>} />
                     <Route path="/signout" element={<ProtectedRoute roles={ROUTE_ROLES.signout}><SignOutPanel /></ProtectedRoute>} />
                     <Route path="/certificates/collate" element={<ProtectedRoute roles={ROUTE_ROLES.certificates}><CertificateCollate /></ProtectedRoute>} />
-                    <Route path="/election" element={<ProtectedRoute><Election /></ProtectedRoute>} />  
+                    
+                    <Route path="/excuse" element={<ProtectedRoute requireActive><ExcuseForm /></ProtectedRoute>} />
+                    <Route path="/election" element={<ProtectedRoute requireActive><Election /></ProtectedRoute>} />  
                     <Route path="/verify/:qrToken" element={<VerifySlip />} />
 
 

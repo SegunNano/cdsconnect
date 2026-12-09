@@ -4,7 +4,12 @@ import MemberLayout from './MemberLayout'
 
 const NO_LAYOUT_PATHS = ['/dev', '/coordinator']
 
-export default function ProtectedRoute({ children, requireDev = false, roles }) {
+export default function ProtectedRoute({
+    children,
+    requireDev = false,
+    requireActive = false,
+    roles
+}) {
     const { member, loading } = useAuth()
     const location = useLocation()
 
@@ -24,6 +29,8 @@ export default function ProtectedRoute({ children, requireDev = false, roles }) 
     )
 
     if (!member) return <Navigate to="/login" replace />
+
+    if (requireActive && !member.is_active) return <Navigate to="/" replace />
 
     if (requireDev && !member.is_dev) return <Navigate to="/" replace />
 

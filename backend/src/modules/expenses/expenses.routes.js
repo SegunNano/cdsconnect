@@ -7,7 +7,7 @@ const router = Router()
 
 router.use(authMiddleware)
 
-// Coordinator only
+
 router.post('/', requireRole('coordinator', 'treasurer', 'financial_secretary'), log)
 router.get('/', requireRole(
     'coordinator', 'treasurer', 'financial_secretary',

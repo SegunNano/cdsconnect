@@ -13,12 +13,14 @@ import {
     markCollateDone
 } from './certificates.controller.js'
 import { buildCollationPdf } from './certificates.service.js'
+import requireActiveMiddleware from '../../middlewares/requireActive.middleware.js'
 
 const COLLATE_ROLES = ['general_secretary']
 
 const router = Router()
 
 router.use(authMiddleware)
+router.use(requireActiveMiddleware)
 
 // Member routes
 router.get('/status', getStatus)

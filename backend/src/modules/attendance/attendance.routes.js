@@ -11,17 +11,21 @@ import {
 } from './attendance.controller.js'
 import authMiddleware from '../../middlewares/auth.middleware.js'
 import devMiddleware from '../../middlewares/dev.middleware.js'
+import requireActiveMiddleware from '../../middlewares/requireActive.middleware.js'
 
 const router = Router()
 
 router.use(authMiddleware)
 
-router.post('/signin', memberSignIn)
 router.get('/me', getMyAttendance)
+router.get('/suspension', getSuspensionStatus)
+
+
+router.use(requireActiveMiddleware)
+router.post('/signin', memberSignIn)
 router.get('/today', getTodayStatus)
 // router.get('/meeting/:meetingId', getMeetingAttendanceList)
 router.get('/today/status', getTodayAttendance)
-router.get('/suspension', getSuspensionStatus)
 
 // Dev only
 router.use(devMiddleware)

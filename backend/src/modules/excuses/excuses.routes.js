@@ -6,10 +6,13 @@ import authMiddleware from '../../middlewares/auth.middleware.js'
 import staffMiddleware from '../../middlewares/staff.middleware.js'
 import devMiddleware from '../../middlewares/dev.middleware.js'
 import crypto from 'crypto'
+import requireActiveMiddleware from '../../middlewares/requireActive.middleware.js'
 
 const router = Router()
 
 router.use(authMiddleware)
+router.post('/review', staffMiddleware, review)
+router.get('/pending', staffMiddleware, getPending)
 
 // Member - Multer memory storage with strict 5MB size limit (Fixes F-04)
 const upload = multer({
@@ -17,6 +20,7 @@ const upload = multer({
     limits: { fileSize: 5 * 1024 * 1024, files: 1 }
 })
 
+router.use(requireActiveMiddleware)
 router.post('/upload', upload.single('evidence'), async (req, res, next) => {
     try {
         const file = req.file
@@ -57,11 +61,9 @@ router.post('/upload', upload.single('evidence'), async (req, res, next) => {
 
 router.post('/', file)
 router.get('/me', getMyExcuseList)
+router.get('/eligibility', checkEligibility)
 
 // Coordinator
-router.get('/pending', staffMiddleware, getPending)
-router.get('/eligibility', checkEligibility)
-router.post('/review', staffMiddleware, review)
 
 // Dev
 router.get('/', devMiddleware, getAll)
