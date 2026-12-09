@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getActiveMeeting } from '../../services/meetings.service'
 import { signIn, getTodayStatus, getMyAttendance } from '../../services/attendance.service'
@@ -26,47 +26,53 @@ export default function CorpsDashboardView({ member, certStatus }) {
     const [attendance, setAttendance] = useState(null)
     const [todayAttendance, setTodayAttendance] = useState(null)
 
+    const refreshAttendanceState = useCallback(async () => {
+        const [meetingRes, attendanceRes, todayAttendanceRes] = await Promise.allSettled([
+            getActiveMeeting(),
+            getMyAttendance(),
+            getTodayStatus()
+        ])
+
+        if (meetingRes.status === 'fulfilled') {
+            const res = meetingRes.value
+            setMeeting(res?.data || res)
+        }
+
+        if (todayAttendanceRes.status === 'fulfilled') {
+            const res = todayAttendanceRes.value
+            setTodayAttendance(res?.attendance || res?.data?.attendance || null)
+        }
+
+        if (attendanceRes.status === 'fulfilled') {
+            const res = attendanceRes.value
+            const allAttendance = res?.data?.data || res?.data || res || []
+            const attendanceList = Array.isArray(allAttendance) ? allAttendance : []
+
+            setRecentAttendance(attendanceList.slice(0, 3))
+
+            const today = new Date().toISOString().split('T')[0]
+            const todayRecord = attendanceList.find(a => {
+                if (!a?.meeting_date) return false
+                const recordDate = new Date(a.meeting_date).toISOString().split('T')[0]
+                return recordDate === today
+            })
+            setAttendance(todayRecord || null)
+        }
+    }, [])
+
     useEffect(() => {
         const fetchDashboardData = async () => {
             if (!member) return
 
             try {
-                const [meetingRes, attendanceRes, unreadRes, todayAttendanceRes] = await Promise.allSettled([
-                    getActiveMeeting(),
-                    api.get('/attendance/me'),
-                    api.get('/notifications/unread'),
-                    getTodayStatus()
+                const [, unreadRes] = await Promise.allSettled([
+                    refreshAttendanceState(),
+                    api.get('/notifications/unread')
                 ])
-
-                if (meetingRes.status === 'fulfilled') {
-                    const res = meetingRes.value
-                    setMeeting(res?.data || res)
-                }
 
                 if (unreadRes.status === 'fulfilled') {
                     const res = unreadRes.value
                     setUnreadCount(res?.data?.count ?? res?.count ?? 0)
-                }
-
-                if (todayAttendanceRes.status === 'fulfilled') {
-                    const res = todayAttendanceRes.value
-                    setTodayAttendance(res?.attendance || res?.data?.attendance || null)
-                }
-
-                if (attendanceRes.status === 'fulfilled') {
-                    const res = attendanceRes.value
-                    const allAttendance = res?.data?.data || res?.data || res || []
-                    const attendanceList = Array.isArray(allAttendance) ? allAttendance : []
-
-                    setRecentAttendance(attendanceList.slice(0, 3))
-
-                    const today = new Date().toISOString().split('T')[0]
-                    const todayRecord = attendanceList.find(a => {
-                        if (!a?.meeting_date) return false
-                        const recordDate = new Date(a.meeting_date).toISOString().split('T')[0]
-                        return recordDate === today
-                    })
-                    setAttendance(todayRecord || null)
                 }
             } catch (err) {
                 console.error('Non-critical dashboard fetch error:', err)
@@ -74,7 +80,7 @@ export default function CorpsDashboardView({ member, certStatus }) {
         }
 
         fetchDashboardData()
-    }, [member])
+    }, [member, refreshAttendanceState])
 
     useEffect(() => {
         if (meeting?.state === 'open_on_time' || meeting?.state === 'open_late') {
@@ -99,43 +105,25 @@ export default function CorpsDashboardView({ member, certStatus }) {
         setSignInError('')
         try {
             await signIn(userLocation.lat, userLocation.lng)
-
-            const [meetingRes, attendanceRes, todayAttendanceRes] = await Promise.allSettled([
-                getActiveMeeting(),
-                getMyAttendance(),
-                getTodayStatus()
-            ])
-
-            if (meetingRes.status === 'fulfilled') {
-                const res = meetingRes.value
-                setMeeting(res?.data || res)
-            }
-
-            if (todayAttendanceRes.status === 'fulfilled') {
-                const res = todayAttendanceRes.value
-                setTodayAttendance(res?.attendance || res?.data?.attendance || null)
-            }
-
-            if (attendanceRes.status === 'fulfilled') {
-                const res = attendanceRes.value
-                const allAttendance = res?.data || res || []
-                const attendanceList = Array.isArray(allAttendance) ? allAttendance : []
-
-                setRecentAttendance(attendanceList.slice(0, 3))
-
-                const today = new Date().toISOString().split('T')[0]
-                const todayRecord = attendanceList.find(a => {
-                    if (!a?.meeting_date) return false
-                    const recordDate = new Date(a.meeting_date).toISOString().split('T')[0]
-                    return recordDate === today
-                })
-                setAttendance(todayRecord || null)
-            }
+            await refreshAttendanceState()
         } catch (err) {
             setSignInError(err.response?.data?.message || 'Sign in failed')
         } finally {
             setSigningIn(false)
         }
+    }
+
+    const handleSelfSignOut = async ({ meetingId, location, challengeCode, reversedCode }) => {
+        const res = await api.post('/signout/self', {
+            meetingId,
+            location,
+            challengeCode,
+            reversedCode
+        })
+
+        const updatedRecord = res?.data?.data ?? res?.data
+        await refreshAttendanceState()
+        return updatedRecord
     }
 
     const initials = `${member.first_name?.[0] || ''}${member.last_name?.[0] || ''}`.toUpperCase()
@@ -184,6 +172,7 @@ export default function CorpsDashboardView({ member, certStatus }) {
                         locationLoading={locationLoading}
                         todayAttendance={todayAttendance}
                         certStatus={certStatus}
+                        onSelfSignOut={handleSelfSignOut}
                     />
 
                     {/* STATS ROW */}

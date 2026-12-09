@@ -3,12 +3,11 @@ import NoMeetingCard from './meeting-cards/NoMeetingCard'
 import HasSignedInCard from './meeting-cards/HasSignedInCard'
 import UpcomingCard from './meeting-cards/UpcomingCard'
 import TodayNotOpen from './meeting-cards/TodayNotOpen'
-import { useState } from 'react'
-import { CheckCircle2, FileText, Award, AlertCircle} from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { CheckCircle2, FileText, Award, AlertCircle } from 'lucide-react'
 import api from '../../services/api'
 
-
-function TodaysMeeting () {
+function TodaysMeeting() {
     return (
         <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#8fa396', textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: '4px' }}>
             Today's Meeting
@@ -16,12 +15,26 @@ function TodaysMeeting () {
     )
 }
 
-export function MeetingCard({ meeting, member, attendance, signingIn, signInError, userLocation, handleSignIn, todayAttendance, certStatus }) {
-
+export function MeetingCard({
+    meeting,
+    member,
+    attendance,
+    signingIn,
+    signInError,
+    userLocation,
+    handleSignIn,
+    todayAttendance,
+    certStatus,
+    onSelfSignOut
+}) {
     const [paying, setPaying] = useState(false)
     const [payError, setPayError] = useState('')
     const [paid, setPaid] = useState(false)
+    const [localSignedOutAt, setLocalSignedOutAt] = useState(null)
 
+    useEffect(() => {
+        setLocalSignedOutAt(null)
+    }, [meeting?.id, attendance?.signed_out_at, todayAttendance?.signed_out_at])
 
     const cardStyle = {
         background: '#ffffff',
@@ -30,6 +43,7 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
         boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
         marginBottom: '14px'
     }
+
     const handlePayCertificate = async () => {
         setPaying(true)
         setPayError('')
@@ -42,12 +56,23 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
             setPaying(false)
         }
     }
-    
+
+    const handleSelfSignOutSubmit = async (payload) => {
+        const res = onSelfSignOut
+            ? await onSelfSignOut(payload)
+            : await api.post('/signout/self', payload)
+
+        const updatedRecord = res?.data?.data ?? res?.data ?? res
+        const signedOutTimestamp = updatedRecord?.signed_out_at || new Date().toISOString()
+        setLocalSignedOutAt(signedOutTimestamp)
+        return updatedRecord
+    }
+
     // ── CERTIFICATE PAYMENT CARD ─────────────────────────────
     // Shows instead of meeting card when batch is outgoing
     if (certStatus?.certificate_unlocked && !certStatus?.has_paid && !paid) {
         const canAfford = member.token_balance >= certStatus.certificate_cost_tokens
-    
+
         return (
             <div style={{
                 background: '#ffffff',
@@ -76,7 +101,7 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
                         </div>
                     </div>
                 </div>
-    
+
                 {/* BATCH */}
                 <div style={{
                     background: '#f8fdf9', borderRadius: '12px',
@@ -98,7 +123,7 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
                         )}
                     </div>
                 </div>
-    
+
                 {/* COST */}
                 <div style={{
                     display: 'flex', alignItems: 'center',
@@ -113,7 +138,7 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
                         </span>
                     </div>
                 </div>
-    
+
                 <div style={{ fontSize: '0.72rem', color: '#8fa396', marginBottom: '14px' }}>
                     Your balance: {member.token_balance} token{member.token_balance !== 1 ? 's' : ''}
                     {!canAfford && (
@@ -122,7 +147,7 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
                         </span>
                     )}
                 </div>
-    
+
                 {payError && (
                     <div style={{
                         background: '#fff0f0', color: '#e53e3e',
@@ -134,7 +159,7 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
                         {payError}
                     </div>
                 )}
-    
+
                 <button
                     onClick={handlePayCertificate}
                     disabled={paying || !canAfford}
@@ -157,7 +182,7 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
             </div>
         )
     }
-    
+
     // ── PAID — show success and point to clearance ───────────
     if ((certStatus?.has_paid || paid) && certStatus?.certificate_unlocked) {
         return (
@@ -190,7 +215,7 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
 
     if (!meeting) {
         return (
-            <NoMeetingCard cardStyle={cardStyle} /> 
+            <NoMeetingCard cardStyle={cardStyle} />
         )
     }
 
@@ -205,10 +230,12 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
         minute: '2-digit'
     })
 
-    // FIX: Fallback to todayAttendance if top-level attendance prop is null
-    const activeAttendance = attendance || todayAttendance
+    // Fallback to todayAttendance if top-level attendance prop is null
+    const baseAttendance = attendance || todayAttendance
+    const activeAttendance = baseAttendance
+        ? { ...baseAttendance, signed_out_at: baseAttendance.signed_out_at || localSignedOutAt }
+        : null
 
-    // Check attendance status flags using the combined active record
     const hasSignedIn = Boolean(activeAttendance?.signed_in_at)
     const hasSignedOut = Boolean(activeAttendance?.signed_out_at)
 
@@ -221,13 +248,13 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
                 hasSignedOut={hasSignedOut}
                 cardStyle={cardStyle}
                 meeting={meeting}
-                attendance={activeAttendance} // Pass the resolved record here
+                attendance={activeAttendance}
                 member={member}
+                onSelfSignOut={handleSelfSignOutSubmit}
             />
         )
     }
 
-    // ... (rest of your state conditions remain unchanged)
     // ==========================================
     // 2. UPCOMING MEETING STATE
     // ==========================================
@@ -249,11 +276,11 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
     // ==========================================
     if (meeting.state === 'today_not_open') {
         return (
-           <TodayNotOpen
+            <TodayNotOpen
                 signInOpen={signInOpen}
                 meeting={meeting}
                 formatTime={formatTime}
-                cardStyle={cardStyle} 
+                cardStyle={cardStyle}
                 TodaysMeeting={TodaysMeeting}
             />
         )
@@ -263,19 +290,19 @@ export function MeetingCard({ meeting, member, attendance, signingIn, signInErro
     // 4. SIGN-IN OPEN (ON TIME / LATE) STATE
     // ==========================================
     if (meeting.state === 'open_on_time' || meeting.state === 'open_late') {
-      return (
-        <VenueMap
-            meeting={meeting}
-            userLocation={userLocation}
-            cardStyle={cardStyle}
-            signInClose={signInClose}
-            signInError={signInError}
-            signingIn={signingIn}
-            formatTime={formatTime}
-            member={member}
-            handleSignIn={handleSignIn}
-        />
-      )
+        return (
+            <VenueMap
+                meeting={meeting}
+                userLocation={userLocation}
+                cardStyle={cardStyle}
+                signInClose={signInClose}
+                signInError={signInError}
+                signingIn={signingIn}
+                formatTime={formatTime}
+                member={member}
+                handleSignIn={handleSignIn}
+            />
+        )
     }
 
     // ==========================================

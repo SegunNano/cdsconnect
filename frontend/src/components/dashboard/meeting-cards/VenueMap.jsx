@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react"
 import { MapContainer, TileLayer, Marker, Circle, useMap } from 'react-leaflet'
 import { MapPin, Lock } from 'lucide-react'
-import { venuePin, userPin } from "../leafletIcons"
-import { getDistanceInMeters, getStableLocation } from "../../../utils/location"
+import { venuePin, userPin, getDistanceInMeters } from "../leafletIcons"
 import api from "../../../services/api"
+import { getStableLocation } from "../../../utils/usePreciseLocation"
 
 // Helper component to dynamically adjust map bounds
 function RecenterAutomatically({ venueLat, venueLng, userLocation }) {
