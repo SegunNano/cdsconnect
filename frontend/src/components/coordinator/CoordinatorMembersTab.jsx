@@ -43,10 +43,14 @@ const isMemberActive = (member) => {
     return true
 }
 
-const isStreamActive = (stream) => {
-    if (typeof stream.is_active === 'boolean') return stream.is_active
-    if (stream.certificates_distributed || stream.service_end) return false
-    return true
+const getStreamLabel = (stream, fallbackIndex) => {
+    if (stream.name) return stream.name
+    const year = stream.year ?? stream.stream_year
+    const batch = stream.batch ?? stream.stream_batch
+    const streamNum = stream.stream ?? stream.stream_number
+    if (year && batch && streamNum) return `${year} Batch ${batch} Stream ${streamNum}`
+    if (year && batch) return `${year} Batch ${batch}`
+    return `Stream ${stream.id ?? fallbackIndex + 1}`
 }
 
 export default function CoordinatorMembersTab({ members = [], streams = [] }) {
@@ -62,26 +66,16 @@ export default function CoordinatorMembersTab({ members = [], streams = [] }) {
         const groups = []
         const byKey = {}
         const keyById = {}
-        const keyByYearBatchStream = {}
+        const keyByYBS = {}
+        const keyByYB = {}
 
         streams.forEach((s, idx) => {
-            const streamActive = isStreamActive(s)
-            if (streamActive !== targetActive) return
+            if (Boolean(s.is_active) !== targetActive) return
 
             const key = s.id != null ? `stream_${s.id}` : `stream_idx_${idx}`
-            const year = s.year ?? s.stream_year
-            const batch = s.batch ?? s.stream_batch
-            const streamNum = s.stream ?? s.stream_number
-            const label = s.name ||
-                (year && batch && streamNum
-                    ? `${year} Batch ${batch} Stream ${streamNum}`
-                    : year && batch
-                        ? `${year} Batch ${batch}`
-                        : `Stream ${s.id ?? idx + 1}`)
-
             const group = {
                 key,
-                label,
+                label: getStreamLabel(s, idx),
                 isActive: targetActive,
                 members: []
             }
@@ -89,8 +83,17 @@ export default function CoordinatorMembersTab({ members = [], streams = [] }) {
             byKey[key] = group.members
 
             if (s.id != null) keyById[String(s.id)] = key
+
+            const year = s.year ?? s.stream_year
+            const batch = s.batch ?? s.stream_batch
+            const streamNum = s.stream ?? s.stream_number
+
             if (year != null && batch != null && streamNum != null) {
-                keyByYearBatchStream[`${year}_${batch}_${streamNum}`] = key
+                keyByYBS[`${String(year).trim()}_${String(batch).trim().toUpperCase()}_${String(streamNum).trim()}`] = key
+            }
+            if (year != null && batch != null) {
+                const ybKey = `${String(year).trim()}_${String(batch).trim().toUpperCase()}`
+                if (!keyByYB[ybKey]) keyByYB[ybKey] = key
             }
         })
 
@@ -100,12 +103,21 @@ export default function CoordinatorMembersTab({ members = [], streams = [] }) {
             const memberActive = isMemberActive(m)
             if (memberActive !== targetActive) return
 
+            const mYear = m.stream_year ?? m.year
+            const mBatch = m.stream_batch ?? m.batch
+            const mStream = m.stream_number ?? m.stream
+
             let matchedKey = null
             if (m.stream_id != null && keyById[String(m.stream_id)]) {
                 matchedKey = keyById[String(m.stream_id)]
-            } else {
-                const ybKey = `${m.stream_year}_${m.stream_batch}_${m.stream_number}`
-                if (keyByYearBatchStream[ybKey]) matchedKey = keyByYearBatchStream[ybKey]
+            } else if (mYear != null && mBatch != null && mStream != null) {
+                const ybsKey = `${String(mYear).trim()}_${String(mBatch).trim().toUpperCase()}_${String(mStream).trim()}`
+                if (keyByYBS[ybsKey]) matchedKey = keyByYBS[ybsKey]
+            }
+
+            if (!matchedKey && mYear != null && mBatch != null) {
+                const ybKey = `${String(mYear).trim()}_${String(mBatch).trim().toUpperCase()}`
+                if (keyByYB[ybKey]) matchedKey = keyByYB[ybKey]
             }
 
             if (matchedKey && byKey[matchedKey]) {
