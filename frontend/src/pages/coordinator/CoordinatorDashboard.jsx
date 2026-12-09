@@ -138,7 +138,10 @@ export default function CoordinatorDashboard() {
                 )}
 
                 {activeTab === 'members' && (
-                    <CoordinatorMembersTab members={members} />
+                    <CoordinatorMembersTab
+                        members={members}
+                        streams={overview?.active_streams || []}
+                    />
                 )}
 
                 {activeTab === 'attendance' && (
