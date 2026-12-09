@@ -3,11 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../services/api'
-import CoordinatorOverviewTab from './components/coordinator/CoordinatorOverviewTab'
-import CoordinatorMembersTab from './components/coordinator/CoordinatorMembersTab'
-import CoordinatorAttendanceTab from './components/coordinator/CoordinatorAttendanceTab'
-import CoordinatorExcusesTab from './components/coordinator/CoordinatorExcusesTab'
-import CoordinatorBottomNav from './components/coordinator/CoordinatorBottomNav'
+import CoordinatorOverviewTab from '../../components/coordinator/CoordinatorOverviewTab'
+import CoordinatorMembersTab from '../../components/coordinator/CoordinatorMembersTab'
+import CoordinatorAttendanceTab from '../../components/coordinator/CoordinatorAttendanceTab'
+import CoordinatorExcusesTab from '../../components/coordinator/CoordinatorExcusesTab'
+import CoordinatorBottomNav from '../../components/coordinator/CoordinatorBottomNav'
+
 
 export default function CoordinatorDashboard() {
     const { member, logout } = useAuth()
