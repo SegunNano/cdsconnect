@@ -349,6 +349,8 @@ export const getMemberAttendance = async (memberId) => {
     return result.rows
 }
 
+
+
 export const getMeetingAttendance = async (meetingId) => {
     const result = await pool.query(
         `SELECT a.*, 

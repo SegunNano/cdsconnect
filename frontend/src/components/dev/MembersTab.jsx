@@ -10,6 +10,7 @@ import { SearchBar } from '../common/SearchBar'
 import { ROLES } from '../../constants'
 
 const FONT = "'Plus Jakarta Sans', sans-serif"
+const INITIAL_STREAM_LIMIT = 6
 
 // Full-width stacked button, left aligned
 const btn = (bg, color, extra = {}) => ({
@@ -34,7 +35,7 @@ const selectStyle = {
 const sectionHead = {
     fontSize: '0.72rem', fontWeight: 700, color: '#8fa396',
     textTransform: 'uppercase', letterSpacing: '0.5px',
-    margin: '12px 0 8px 4px'
+    margin: '14px 0 8px 4px'
 }
 
 const streamHeaderStyle = (open) => ({
@@ -117,6 +118,12 @@ const formatStreamLabel = (stream) => {
     return `Stream ${stream.id}`
 }
 
+const isStreamActive = (stream) => {
+    if (typeof stream.is_active === 'boolean') return stream.is_active
+    if (stream.certificates_distributed || stream.service_end) return false
+    return true
+}
+
 export default function MembersTab({
     members, streams = [], search, setSearch, loading,
     selectedMember, setSelectedMember,
@@ -146,20 +153,29 @@ export default function MembersTab({
         }
     })
 
-    // Group corps members into streams (for non-search view)
-    const streamGroups = []
+    // Build stream groups and bucket into Active vs Inactive streams
+    const activeStreamGroups = []
+    const inactiveStreamGroups = []
     const membersByStreamKey = {}
     const streamKeyById = {}
     const streamKeyByYearBatch = {}
 
     streams.forEach((s, idx) => {
         const key = s.id != null ? `stream_${s.id}` : `stream_idx_${idx}`
-        streamGroups.push({
+        const active = isStreamActive(s)
+        const group = {
             key,
             label: formatStreamLabel(s),
+            isActive: active,
             members: []
-        })
-        membersByStreamKey[key] = streamGroups[streamGroups.length - 1].members
+        }
+        if (active) {
+            activeStreamGroups.push(group)
+        } else {
+            inactiveStreamGroups.push(group)
+        }
+        membersByStreamKey[key] = group.members
+
         if (s.id != null) streamKeyById[String(s.id)] = key
         const year = s.year ?? s.stream_year
         const batch = s.batch ?? s.stream_batch
@@ -168,7 +184,9 @@ export default function MembersTab({
         }
     })
 
-    const unassignedMembers = []
+    const unassignedActive = []
+    const unassignedInactive = []
+
     corpsMembers.forEach(m => {
         let matchedKey = null
         if (m.stream_id != null && streamKeyById[String(m.stream_id)]) {
@@ -180,21 +198,35 @@ export default function MembersTab({
 
         if (matchedKey && membersByStreamKey[matchedKey]) {
             membersByStreamKey[matchedKey].push(m)
+        } else if (m.is_active) {
+            unassignedActive.push(m)
         } else {
-            unassignedMembers.push(m)
+            unassignedInactive.push(m)
         }
     })
 
-    if (unassignedMembers.length > 0) {
-        streamGroups.push({
-            key: 'stream_unassigned',
-            label: streamGroups.length > 0 ? 'Other / Unassigned' : 'All Corps Members',
-            members: unassignedMembers
+    if (unassignedActive.length > 0) {
+        activeStreamGroups.push({
+            key: 'stream_unassigned_active',
+            label: streams.length > 0 ? 'Other / Unassigned' : 'All Corps Members',
+            isActive: true,
+            members: unassignedActive
+        })
+    }
+
+    if (unassignedInactive.length > 0) {
+        inactiveStreamGroups.push({
+            key: 'stream_unassigned_inactive',
+            label: streams.length > 0 ? 'Other / Unassigned' : 'Inactive Corps Members',
+            isActive: false,
+            members: unassignedInactive
         })
     }
 
     // ── UI STATE ────────────────────────────────────────────────
     const [openStreams, setOpenStreams] = useState({})
+    const [visibleActiveCount, setVisibleActiveCount] = useState(INITIAL_STREAM_LIMIT)
+    const [visibleInactiveCount, setVisibleInactiveCount] = useState(INITIAL_STREAM_LIMIT)
     const [roleErrors, setRoleErrors] = useState({})
     const [devErrors, setDevErrors] = useState({})
     const [notices, setNotices] = useState({})
@@ -204,20 +236,9 @@ export default function MembersTab({
     const [editingMember, setEditingMember] = useState(null)
 
     useEffect(() => {
-        if (streamGroups.length === 0) return
-        setOpenStreams(prev => {
-            const next = { ...prev }
-            let changed = false
-            streamGroups.forEach((g, idx) => {
-                if (next[g.key] === undefined) {
-                    // Open the first stream by default when there are multiple streams
-                    next[g.key] = idx === 0
-                    changed = true
-                }
-            })
-            return changed ? next : prev
-        })
-    }, [streamGroups.length])
+        setVisibleActiveCount(INITIAL_STREAM_LIMIT)
+        setVisibleInactiveCount(INITIAL_STREAM_LIMIT)
+    }, [streams.length])
 
     const toggleStream = (key) => {
         setOpenStreams(prev => ({ ...prev, [key]: !prev[key] }))
@@ -300,23 +321,27 @@ export default function MembersTab({
     // ── MEMBER CARD RENDERER ────────────────────────────────────
     const renderCorpsMemberCard = (m) => {
         const open = selectedMember?.id === m.id
-        const isSuspended = localSuspensions[m.id]?.is_suspended ?? m.is_suspended
+        // Only active members can carry a suspension badge
+        const isSuspended = Boolean(m.is_active) &&
+            (localSuspensions[m.id]?.is_suspended ?? m.is_suspended)
+        // Inactive members are grayed out and unupdatable unless they are a dev
+        const isGrayedOut = !m.is_active && !m.is_dev
         const notice = notices[m.id]
         const isSelf = m.id === currentMemberId
 
         return (
-            <div key={m.id}>
+            <div key={m.id} style={{ opacity: isGrayedOut ? 0.58 : 1 }}>
                 {/* ROW */}
                 <div onClick={() => setSelectedMember(open ? null : m)} style={rowStyle(open)}>
                     <Avatar
                         member={m}
-                        bg={m.is_active ? '#e6f4ee' : '#f2f4f7'}
-                        color={m.is_active ? '#008751' : '#8fa396'}
+                        bg={!isGrayedOut ? '#e6f4ee' : '#f2f4f7'}
+                        color={!isGrayedOut ? '#008751' : '#8fa396'}
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                             fontSize: '0.85rem', fontWeight: 600,
-                            color: m.is_active ? '#0d1b12' : '#8fa396',
+                            color: !isGrayedOut ? '#0d1b12' : '#8fa396',
                             marginBottom: '2px', display: 'flex',
                             alignItems: 'center', gap: '6px', flexWrap: 'wrap'
                         }}>
@@ -346,6 +371,14 @@ export default function MembersTab({
                             </div>
                         )}
 
+                        {isGrayedOut && (
+                            <div style={{ marginBottom: '12px' }}>
+                                <Notice type="error">
+                                    Inactive member records are locked and cannot be updated.
+                                </Notice>
+                            </div>
+                        )}
+
                         {/* ROLE */}
                         <div style={{ marginBottom: '12px' }}>
                             <div style={labelStyle}>Role</div>
@@ -357,8 +390,12 @@ export default function MembersTab({
                             <select
                                 value={m.role}
                                 onChange={e => handleRoleUpdate(m.id, e.target.value)}
-                                disabled={actionLoading[`role_${m.id}`]}
-                                style={{ ...selectStyle, opacity: actionLoading[`role_${m.id}`] ? 0.6 : 1 }}
+                                disabled={isGrayedOut || actionLoading[`role_${m.id}`]}
+                                style={{
+                                    ...selectStyle,
+                                    opacity: (isGrayedOut || actionLoading[`role_${m.id}`]) ? 0.6 : 1,
+                                    cursor: isGrayedOut ? 'not-allowed' : 'pointer'
+                                }}
                             >
                                 {ROLES.map(role => {
                                     const isTaken = takenRoles[role] &&
@@ -377,7 +414,11 @@ export default function MembersTab({
                             {/* EDIT DETAILS */}
                             <button
                                 onClick={() => setEditingMember(m)}
-                                style={btn('#eaf2fb', '#2b6cb0')}
+                                disabled={isGrayedOut}
+                                style={btn('#eaf2fb', '#2b6cb0', {
+                                    opacity: isGrayedOut ? 0.5 : 1,
+                                    cursor: isGrayedOut ? 'not-allowed' : 'pointer'
+                                })}
                             >
                                 <Pencil size={14} color="#2b6cb0" />
                                 Edit Details
@@ -389,11 +430,14 @@ export default function MembersTab({
                                     {devErrors[m.id] && <Notice type="error">{devErrors[m.id]}</Notice>}
                                     <button
                                         onClick={() => handleToggleDev(m.id)}
-                                        disabled={actionLoading[`dev_${m.id}`] || (!m.is_dev && maxDevsReached)}
+                                        disabled={isGrayedOut || actionLoading[`dev_${m.id}`] || (!m.is_dev && maxDevsReached)}
                                         style={btn(
                                             m.is_dev ? '#fff8e6' : '#eef2ff',
                                             m.is_dev ? '#d4900a' : '#4f46e5',
-                                            { opacity: (!m.is_dev && maxDevsReached) ? 0.5 : 1 }
+                                            {
+                                                opacity: (isGrayedOut || (!m.is_dev && maxDevsReached)) ? 0.5 : 1,
+                                                cursor: (isGrayedOut || (!m.is_dev && maxDevsReached)) ? 'not-allowed' : 'pointer'
+                                            }
                                         )}
                                     >
                                         <Shield size={14} color={m.is_dev ? '#d4900a' : '#4f46e5'} />
@@ -408,9 +452,10 @@ export default function MembersTab({
                             {/* RESET DEVICE */}
                             <button
                                 onClick={() => handleResetDevice(m.id)}
-                                disabled={actionLoading[`device_${m.id}`]}
+                                disabled={isGrayedOut || actionLoading[`device_${m.id}`]}
                                 style={btn('#f2f4f7', '#4a5e52', {
-                                    opacity: actionLoading[`device_${m.id}`] ? 0.6 : 1
+                                    opacity: (isGrayedOut || actionLoading[`device_${m.id}`]) ? 0.5 : 1,
+                                    cursor: isGrayedOut ? 'not-allowed' : 'pointer'
                                 })}
                             >
                                 <Smartphone size={14} color="#4a5e52" />
@@ -420,9 +465,10 @@ export default function MembersTab({
                             {/* RESET PIN */}
                             <button
                                 onClick={() => handleResetPin(m)}
-                                disabled={actionLoading[`pin_${m.id}`]}
+                                disabled={isGrayedOut || actionLoading[`pin_${m.id}`]}
                                 style={btn('#fff8e6', '#d4900a', {
-                                    opacity: actionLoading[`pin_${m.id}`] ? 0.6 : 1
+                                    opacity: (isGrayedOut || actionLoading[`pin_${m.id}`]) ? 0.5 : 1,
+                                    cursor: isGrayedOut ? 'not-allowed' : 'pointer'
                                 })}
                             >
                                 <KeyRound size={14} color="#d4900a" />
@@ -444,10 +490,11 @@ export default function MembersTab({
                             {isSuspended && !isSelf && (
                                 <button
                                     onClick={() => handleReinstate(m)}
-                                    disabled={actionLoading[`reinstate_${m.id}`]}
+                                    disabled={isGrayedOut || actionLoading[`reinstate_${m.id}`]}
                                     style={btn('#fff8e6', '#d4900a', {
                                         border: '1px solid #d4900a',
-                                        opacity: actionLoading[`reinstate_${m.id}`] ? 0.6 : 1
+                                        opacity: (isGrayedOut || actionLoading[`reinstate_${m.id}`]) ? 0.5 : 1,
+                                        cursor: isGrayedOut ? 'not-allowed' : 'pointer'
                                     })}
                                 >
                                     <UserCheck size={14} color="#d4900a" />
@@ -467,6 +514,88 @@ export default function MembersTab({
                             )}
                         </div>
                     </div>
+                )}
+            </div>
+        )
+    }
+
+    // ── STREAM ACCORDION LIST RENDERER ──────────────────────────
+    const renderStreamSection = (title, groups, visibleCount, onSeeMore) => {
+        if (groups.length === 0) return null
+        const visibleGroups = groups.slice(0, visibleCount)
+        const remainingCount = groups.length - visibleGroups.length
+
+        return (
+            <div style={{ marginBottom: '14px' }}>
+                <div style={sectionHead}>{title}</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {visibleGroups.map(group => {
+                        const isStreamOpen = !!openStreams[group.key]
+                        return (
+                            <div key={group.key}>
+                                <div
+                                    onClick={() => toggleStream(group.key)}
+                                    style={streamHeaderStyle(isStreamOpen)}
+                                >
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                                        <Chevron open={isStreamOpen} />
+                                        <span style={{
+                                            fontSize: '0.8rem', fontWeight: 700, color: '#0d1b12',
+                                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
+                                        }}>
+                                            {group.label}
+                                        </span>
+                                    </div>
+                                    <Badge
+                                        bg={group.isActive ? '#e6f4ee' : '#f2f4f7'}
+                                        color={group.isActive ? '#008751' : '#8fa396'}
+                                    >
+                                        {group.members.length}
+                                    </Badge>
+                                </div>
+
+                                {isStreamOpen && (
+                                    <div style={{
+                                        display: 'flex', flexDirection: 'column', gap: '8px',
+                                        marginTop: '8px', paddingLeft: '4px'
+                                    }}>
+                                        {group.members.length > 0 ? (
+                                            group.members.map(renderCorpsMemberCard)
+                                        ) : (
+                                            <div style={{
+                                                background: '#ffffff', borderRadius: '12px', padding: '14px',
+                                                textAlign: 'center', color: '#8fa396', fontSize: '0.78rem'
+                                            }}>
+                                                No corps members in this stream
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )
+                    })}
+                </div>
+
+                {remainingCount > 0 && (
+                    <button
+                        type="button"
+                        onClick={onSeeMore}
+                        style={{
+                            marginTop: '10px',
+                            width: '100%',
+                            background: '#ffffff',
+                            border: '1px solid #e8ece9',
+                            borderRadius: '10px',
+                            padding: '9px 12px',
+                            fontSize: '0.76rem',
+                            fontWeight: 600,
+                            color: '#008751',
+                            cursor: 'pointer',
+                            fontFamily: FONT
+                        }}
+                    >
+                        See more ({remainingCount} more)
+                    </button>
                 )}
             </div>
         )
@@ -551,61 +680,30 @@ export default function MembersTab({
                             )
                         })}
                     </div>
-                    <div style={sectionHead}>Corps Members</div>
                 </>
             )}
 
-            {/* ── CORPS MEMBERS: FLAT WHEN SEARCHING, GROUPED BY STREAM WHEN BROWSING ── */}
+            {/* ── CORPS MEMBERS: FLAT WHEN SEARCHING, GROUPED INTO ACTIVE & INACTIVE STREAMS ── */}
             {!loading && filtered.length > 0 && (
                 isSearching ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                         {filtered.map(renderCorpsMemberCard)}
                     </div>
                 ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        {streamGroups.map(group => {
-                            const isStreamOpen = !!openStreams[group.key]
-                            return (
-                                <div key={group.key}>
-                                    <div
-                                        onClick={() => toggleStream(group.key)}
-                                        style={streamHeaderStyle(isStreamOpen)}
-                                    >
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                                            <Chevron open={isStreamOpen} />
-                                            <span style={{
-                                                fontSize: '0.8rem', fontWeight: 700, color: '#0d1b12',
-                                                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-                                            }}>
-                                                {group.label}
-                                            </span>
-                                        </div>
-                                        <Badge bg="#e6f4ee" color="#008751">
-                                            {group.members.length}
-                                        </Badge>
-                                    </div>
-
-                                    {isStreamOpen && (
-                                        <div style={{
-                                            display: 'flex', flexDirection: 'column', gap: '8px',
-                                            marginTop: '8px', paddingLeft: '4px'
-                                        }}>
-                                            {group.members.length > 0 ? (
-                                                group.members.map(renderCorpsMemberCard)
-                                            ) : (
-                                                <div style={{
-                                                    background: '#ffffff', borderRadius: '12px', padding: '14px',
-                                                    textAlign: 'center', color: '#8fa396', fontSize: '0.78rem'
-                                                }}>
-                                                    No corps members in this stream
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            )
-                        })}
-                    </div>
+                    <>
+                        {renderStreamSection(
+                            'Active Streams',
+                            activeStreamGroups,
+                            visibleActiveCount,
+                            () => setVisibleActiveCount(c => c + INITIAL_STREAM_LIMIT)
+                        )}
+                        {renderStreamSection(
+                            'Inactive Streams',
+                            inactiveStreamGroups,
+                            visibleInactiveCount,
+                            () => setVisibleInactiveCount(c => c + INITIAL_STREAM_LIMIT)
+                        )}
+                    </>
                 )
             )}
 
