@@ -82,19 +82,48 @@ export default function CorpsDashboardView({ member, certStatus }) {
         fetchDashboardData()
     }, [member, refreshAttendanceState])
 
+   const meetingState = meeting?.state
+    const signedInAt = attendance?.signed_in_at ?? todayAttendance?.signed_in_at
+    
     useEffect(() => {
-        if (meeting?.state === 'open_on_time' || meeting?.state === 'open_late') {
-            setLocationLoading(true)
-            getStableLocation()
-                .then(location => {
-                    setUserLocation(location)
-                    setLocationLoading(false)
-                })
-                .catch(() => {
-                    setLocationLoading(false)
-                })
+        const isOpenMeeting = meetingState === 'open_on_time' || meetingState === 'open_late'
+        const alreadySignedIn = Boolean(signedInAt)
+    
+        if (!isOpenMeeting || alreadySignedIn) {
+            setLocationLoading(false)
+            return
         }
-    }, [meeting?.state])
+    
+        let cancelled = false
+        let retryTimer = null
+    
+        const fetchLocation = async () => {
+            if (cancelled) return
+            setLocationLoading(true)
+        
+            try {
+                const loc = await getStableLocation(20, 8000)
+                if (cancelled) return
+                setUserLocation(loc)
+                setSignInError('')
+            } catch {
+                if (!cancelled) {
+                    retryTimer = setTimeout(fetchLocation, 2000)
+                }
+            } finally {
+                if (!cancelled) {
+                    setLocationLoading(false)
+                }
+            }
+        }
+    
+        fetchLocation()
+    
+        return () => {
+            cancelled = true
+            if (retryTimer) clearTimeout(retryTimer)
+        }
+    }, [meetingState, signedInAt])
 
     const handleSignIn = async () => {
         if (!userLocation) {

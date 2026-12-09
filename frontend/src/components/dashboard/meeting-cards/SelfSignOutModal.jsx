@@ -64,17 +64,44 @@ export default function SelfSignOutModal({
         let pollTimeout = null
         let advanceTimeout = null
 
+        const scheduleNextPoll = () => {
+            if (!cancelled) {
+                pollTimeout = setTimeout(pollLocation, 1500)
+            }
+        }
+
         const pollLocation = async () => {
             try {
                 const reading = await getStableLocation(20, 8000)
                 if (cancelled) return
 
-                const dist = getDistanceInMeters(
-                    reading.lat,
-                    reading.lng,
-                    Number(meeting.latitude),
-                    Number(meeting.longitude)
-                )
+                const userLat = Number(reading?.lat ?? reading?.latitude)
+                const userLng = Number(reading?.lng ?? reading?.longitude)
+                const venueLat = Number(meeting?.venue_lat ?? meeting?.latitude)
+                const venueLng = Number(meeting?.venue_lng ?? meeting?.longitude)
+
+                if (
+                    !Number.isFinite(userLat) ||
+                    !Number.isFinite(userLng) ||
+                    !Number.isFinite(venueLat) ||
+                    !Number.isFinite(venueLng)
+                ) {
+                    setDistanceMeters(null)
+                    setIsWithinRadius(false)
+                    setGpsError("Venue or device location is unavailable.")
+                    scheduleNextPoll()
+                    return
+                }
+
+                const dist = getDistanceInMeters(userLat, userLng, venueLat, venueLng)
+                if (!Number.isFinite(dist)) {
+                    setDistanceMeters(null)
+                    setIsWithinRadius(false)
+                    setGpsError("Unable to calculate distance to venue.")
+                    scheduleNextPoll()
+                    return
+                }
+
                 const radius = Number(meeting.radius_meters || 100)
                 const inside = dist <= radius
 
@@ -82,28 +109,25 @@ export default function SelfSignOutModal({
                 setIsWithinRadius(inside)
                 setGpsError("")
                 setLatestLocation({
-                    lat: reading.lat,
-                    lng: reading.lng,
-                    accuracy: reading.accuracy,
+                    lat: userLat,
+                    lng: userLng,
+                    accuracy: reading?.accuracy,
                     timestamp: Date.now()
                 })
 
                 if (inside) {
-                advanceTimeout = setTimeout(() => {
-                    if (!cancelled) setStep("code")
-                }, 600)
-                } else if (!cancelled) {
-                pollTimeout = setTimeout(pollLocation, 1500)
+                    advanceTimeout = setTimeout(() => {
+                        if (!cancelled) setStep("code")
+                    }, 600)
+                } else {
+                    scheduleNextPoll()
                 }
-                
             } catch (err) {
                 if (cancelled) return
+                setDistanceMeters(null)
                 setIsWithinRadius(false)
                 setGpsError(err?.message || "Unable to get a stable GPS fix.")
-            }
-
-            if (!cancelled) {
-                pollTimeout = setTimeout(pollLocation, 1500)
+                scheduleNextPoll()
             }
         }
 
@@ -186,7 +210,7 @@ export default function SelfSignOutModal({
                             border: "none",
                             background: "#f2f4f7",
                             display: "flex",
-                            alignItems: 'center',
+                            alignItems: "center",
                             justifyContent: "center",
                             cursor: "pointer"
                         }}
