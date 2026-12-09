@@ -160,40 +160,61 @@ export const collate = async (req, res, next) => {
 }
 
 export const markCollateDone = async (req, res, next) => {
+    const client = await pool.connect()
     try {
         const { streamId } = req.params
 
-        const result = await pool.query(
+        await client.query('BEGIN')
+
+        const result = await client.query(
             `UPDATE streams
              SET certificates_distributed = true,
-                 certificate_unlocked = false
+                 certificate_unlocked = false,
+                 service_end = NOW()
              WHERE id = $1
-             RETURNING id`,
-            [streamId]
-        )
-
-        await pool.query(
-            `UPDATE email_jobs SET status = 'expired'
-            WHERE status = 'pending' AND kind = 'certificates' AND stream_id = $1`,
+             RETURNING id, service_end`,
             [streamId]
         )
 
         if (result.rowCount === 0) {
+            await client.query('ROLLBACK')
             return res.status(404).json({
                 success: false,
                 message: 'Stream not found.'
             })
         }
 
+        await client.query(
+            `UPDATE email_jobs
+             SET status = 'expired'
+             WHERE status = 'pending' AND kind = 'certificates' AND stream_id = $1`,
+            [streamId]
+        )
+
+        const membersResult = await client.query(
+            `UPDATE members
+             SET is_active = false,
+                 role = 'member'
+             WHERE stream_id = $1
+             RETURNING id`,
+            [streamId]
+        )
+
+        await client.query('COMMIT')
+
         res.status(200).json({
             success: true,
-            message: 'Stream marked as distributed.'
+            message: 'Stream marked as distributed.',
+            serviceEnd: result.rows[0].service_end,
+            updatedMembersCount: membersResult.rowCount
         })
     } catch (err) {
+        await client.query('ROLLBACK').catch(() => {})
         next(err)
+    } finally {
+        client.release()
     }
 }
-
 
 export const downloadCollationPdf = async (req, res, next) => {
     try {

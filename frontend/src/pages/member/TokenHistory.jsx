@@ -23,7 +23,7 @@ export default function TokenHistory() {
 
     const pending = requests.find(r => r.status === 'pending')
     // Treasurer and financial secretary top up directly, so they never buy by request
-    const canBuy = !DIRECT_TOPUP_ROLES.includes(member?.role)
+    const canBuy = !DIRECT_TOPUP_ROLES.includes(member?.role) && member?.is_active
 
     const handleCancel = async (id) => {
         if (!window.confirm('Cancel this top-up request?')) return

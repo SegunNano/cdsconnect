@@ -333,8 +333,16 @@ export const getMemberAttendance = async (memberId) => {
             ON a.meeting_id = m.id AND a.member_id = $1
         LEFT JOIN excuse_requests er 
             ON er.meeting_id = m.id AND er.member_id = $1
-        JOIN members mem ON mem.id = $1
+        JOIN members mem 
+            ON mem.id = $1
+        LEFT JOIN streams s 
+            ON s.id = mem.stream_id
         WHERE m.meeting_date >= mem.created_at::DATE
+          AND (
+              mem.is_active = true
+              OR s.service_end IS NULL
+              OR m.meeting_date <= s.service_end::DATE
+          )
         ORDER BY m.meeting_date DESC`,
         [memberId]
     )
