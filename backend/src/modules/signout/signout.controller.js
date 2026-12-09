@@ -62,7 +62,7 @@ export const enableSelf = async (req, res, next) => {
 
 export const selfSignout = async (req, res, next) => {
   try {
-    const memberId = req.user?.memberId || req.user?.member_id || req.user?.id
+    const memberId = req.member.id
     const { meetingId, location, challengeCode, reversedCode } = req.body
 
     if (!memberId) {
